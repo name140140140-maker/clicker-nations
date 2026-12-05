@@ -5,6 +5,9 @@ import { activeEvents, eventNews } from "./worldEvents";
 import { worldVirus, fmtBig } from "./virusStats";
 import { onPandemicChange } from "./pandemic";
 import { setTick, clearTick } from "./core/ticker.js";
+import { DISASTERS_ON } from "./features.js";
+import { fakeStories, hashStr } from "./fakeNews.js";
+import NewsPaper from "./NewsPaper.jsx";
 
 /* «Світові новини» — компактна стрічка подій гри: рубрика кольором, час і короткий заголовок.
    Без ефектів та емодзі; одним рядком — підсумок за добу. */
@@ -16,12 +19,12 @@ const CATS = {
   diplomacy: { label: "ДИПЛОМАТІЯ", color: "#47d7ac", icon: "" },
   world: { label: "СВІТ", color: "#5bb8ff", icon: "" },
   season: { label: "СЕЗОН", color: "#f4c542", icon: "" },
-  staff: { label: "ШТАБ", color: "#ffd24a", icon: "" },
+  staff: { label: "ОГОЛОШЕННЯ", color: "#ffd24a", icon: "" },
   event: { label: "ПОДІЯ", color: "#c28bff", icon: "" },
 };
 const EMOJI_CAT = [
   ["⚔", "war"], ["🛡", "war"], ["🏴", "conquest"], ["🚩", "conquest"], ["🔥", "unrest"], ["👑", "unrest"],
-  ["🤝", "diplomacy"], ["🕊", "diplomacy"], ["📜", "diplomacy"], ["💔", "diplomacy"], ["🏆", "season"], ["🌍", "world"], ["🌋", "event"], ["🦠", "event"], ["🚫", "event"], ["✊", "event"],
+  ["🤝", "diplomacy"], ["🕊", "diplomacy"], ["📜", "diplomacy"], ["💔", "diplomacy"], ["🏆", "season"], ["🌍", "world"], ["🌋", "event"], ["🦠", "event"], ["🚫", "event"], ["✊", "event"], ["🚁", "war"],
 ];
 const EMOJI_RE = /^([\p{Extended_Pictographic}\uFE0F\u200D]+)\s*/u;
 
@@ -38,7 +41,7 @@ function parse(n) {
   return { id: n.id, ts: n.ts, cat, head, rest, admin: !!n.admin };
 }
 
-const FILTERS = [["all", "Усе"], ["war", "Війни"], ["conquest", "Кордони"], ["event", "Події"], ["diplomacy", "Дипломатія"], ["world", "Світ"]];
+const FILTERS = [["all", "Усе"], ["war", "Війни"], ["conquest", "Кордони"], ...(DISASTERS_ON ? [["event", "Події"]] : []), ["diplomacy", "Дипломатія"], ["world", "Світ"]];
 /* Телепередача: виходить лише двічі на день за місцевим часом гравця — ранковий (07:00–12:00) й вечірній (19:00–24:00) випуски. */
 const EDITIONS = [
   { id: "morning", from: 7, to: 12, name: "Ранковий випуск", hello: "Доброго ранку! Це WC NEWS, і ось головне за ніч і вечір.", since: (d) => { const t = new Date(d); t.setDate(t.getDate() - 1); t.setHours(19, 0, 0, 0); return +t; } },
@@ -51,7 +54,7 @@ const nextEdition = (d) => {
   const e = EDITIONS.find((x) => h < x.from) || EDITIONS[0];
   return e;
 };
-const score = (x) => (/вибула|знищен|втратила всі міста/i.test(x.head + " " + x.rest) ? 5 : x.cat === "conquest" || x.cat === "event" ? 4 : x.cat === "war" ? 3 : x.cat === "diplomacy" ? 2 : 1);
+const score = (x) => (/вибула|знищен|втратила всі міста/i.test(x.head + " " + x.rest) ? 5 : x.cat === "conquest" || x.cat === "event" || x.cat === "staff" ? 4 : x.cat === "war" ? 3 : x.cat === "diplomacy" ? 2 : 1);
 const OUTRO = ["Це були головні новини. Залишайтеся з нами.", "На цьому все. Наступний випуск — вже скоро."];
 
 const pad = (x) => String(x).padStart(2, "0");
@@ -99,7 +102,7 @@ const CSS = `
 `;
 
 export default function NewsBroadcast({ news, onClose, timeAgo }) {
-  const [chan, setChan] = useState("game"); // game | staff | tv
+  const [chan, setChan] = useState("game"); // game (Світ) | paper (Газета) | tv
   const [filter, setFilter] = useState("all");
   const [now, setNow] = useState(() => new Date());
   /* Тестовий таймер від адміна (cfg:tvtest = {at, until}) */
@@ -126,10 +129,10 @@ export default function NewsBroadcast({ news, onClose, timeAgo }) {
   const active = useMemo(() => activeEvents(Date.now()).filter((e) => e.type !== "pandemic"), [minute, pv]); // eslint-disable-line react-hooks/exhaustive-deps
   const virus = useMemo(() => worldVirus(Date.now()), [minute, pv]); // eslint-disable-line react-hooks/exhaustive-deps
   const all = useMemo(() => [...(news || []), ...evNews].sort((a, b) => (b.ts || 0) - (a.ts || 0)).map(parse), [news, evNews]);
-  const game = useMemo(() => all.filter((x) => !x.admin), [all]);
-  const staff = useMemo(() => all.filter((x) => x.admin), [all]);
-  const list = chan === "staff" ? staff : game;
-  const feed = chan === "staff" || filter === "all" ? list : list.filter((x) => x.cat === filter || (filter === "world" && (x.cat === "season" || x.cat === "unrest")));
+  /* Розділу «Штаб» більше немає: оголошення адміністрації йдуть у загальній стрічці «Світ» (рубрика «ОГОЛОШЕННЯ») */
+  const game = all;
+  const list = game;
+  const feed = filter === "all" ? list : list.filter((x) => x.cat === filter || (filter === "world" && (x.cat === "season" || x.cat === "unrest")));
 
   const air = onAir(now, test);
   const nxt = nextEdition(now);
@@ -139,8 +142,21 @@ export default function NewsBroadcast({ news, onClose, timeAgo }) {
     const seen = new Set();
     const pool = game.filter((x) => (x.ts || 0) >= since && !seen.has(x.head) && seen.add(x.head));
     const top = [...pool].sort((a, b) => score(b) - score(a) || (b.ts || 0) - (a.ts || 0)).slice(0, 5);
-    return { air, total: pool.length, top };
+    /* Подій мало (або зовсім немає, наприклад у ручному тестовому випуску): редакція вигадує свої, щоб випуск не був порожнім */
+    const need = Math.max(0, 3 - top.length);
+    const filler = need ? fakeStories({ seed: Math.floor(now.getTime() / 864e5) * 31 + hashStr(air.id), count: need, now: now.getTime(), exclude: top.map((x) => x.head) }) : [];
+    return { air, total: pool.length, top: [...top, ...filler], real: top.length };
   }, [air && air.id, game, Math.floor(now.getTime() / 600000)]);
+
+  /* Газета: реальні події (і оголошення) за 3 доби; якщо їх менше 6 — добираємо вигаданими */
+  const paper = useMemo(() => {
+    const since = Date.now() - 3 * 86400000;
+    const seen = new Set();
+    const real = game.filter((x) => (x.ts || 0) >= since && !seen.has(x.head) && seen.add(x.head)).sort((a, b) => score(b) - score(a) || (b.ts || 0) - (a.ts || 0)).slice(0, 9);
+    const need = Math.max(0, 6 - real.length);
+    const filler = need ? fakeStories({ seed: "paper:" + Math.floor(Date.now() / 864e5), count: need, now: Date.now(), exclude: real.map((x) => x.head) }) : [];
+    return [...real, ...filler];
+  }, [game, minute]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const day = Date.now() - 86400000;
   const rec = game.filter((x) => (x.ts || 0) > day);
@@ -158,7 +174,7 @@ export default function NewsBroadcast({ news, onClose, timeAgo }) {
       <div className="nb-scroll">
         <div className="nb-chan">
           <button type="button" className={chan === "game" ? "on" : ""} onClick={() => setChan("game")}>Світ · {game.length}</button>
-          <button type="button" className={chan === "staff" ? "on" : ""} onClick={() => setChan("staff")}>Штаб · {staff.length}</button>
+          <button type="button" className={chan === "paper" ? "on" : ""} onClick={() => setChan("paper")}>Газета</button>
           <button type="button" className={chan === "tv" ? "on" : ""} onClick={() => setChan("tv")}>ТБ</button>
         </div>
 
@@ -174,14 +190,14 @@ export default function NewsBroadcast({ news, onClose, timeAgo }) {
             </div>
             {air && tv ? (
               <div className="nb-tv-body">
-                <p className="nb-tv-say">{air.hello} {tv.top.length ? `Подій у стрічці: ${tv.total}. Найважливіше:` : "Спокійний період: значних подій не було."}</p>
+                <p className="nb-tv-say">{air.hello} {tv.real ? `Подій у стрічці: ${tv.total}. Найважливіше:` : "Серйозних подій поки не було, тож редакція розповість історії власного виробництва (вигадані):"}</p>
                 {tv.top.map((x, i) => {
                   const c = CATS[x.cat];
                   return (
                     <div key={x.id} className="nb-tv-story" style={{ "--c": c.color }}>
                       <span className="nb-tv-n">{i + 1}</span>
                       <div className="nb-item-main">
-                        <div className="nb-item-meta"><span className="nb-tag">{c.label}</span><span className="nb-time">{timeAgo(x.ts)}</span></div>
+                        <div className="nb-item-meta"><span className="nb-tag">{c.label}</span>{x.fake && <span className="nb-time">вигадка</span>}<span className="nb-time">{timeAgo(x.ts)}</span></div>
                         <div className="nb-item-h">{x.head}</div>
                         {x.rest && <div className="nb-item-p">{x.rest}</div>}
                       </div>
@@ -197,7 +213,9 @@ export default function NewsBroadcast({ news, onClose, timeAgo }) {
           </div>
         )}
 
-        {chan !== "tv" && chan === "game" && (
+        {chan === "paper" && <NewsPaper stories={paper} now={now} />}
+
+        {chan === "game" && (
           <>
             <div className="nb-sum">За 24 години: <b>{rec.length}</b> подій · війн <b>{cnt("war")}</b> · кордонів <b>{cnt("conquest")}</b> · дипломатії <b>{cnt("diplomacy")}</b></div>
             {virus.map((w) => (
@@ -217,7 +235,7 @@ export default function NewsBroadcast({ news, onClose, timeAgo }) {
           </>
         )}
 
-        <div className="nb-feed" style={chan === "tv" ? { display: "none" } : undefined}>
+        <div className="nb-feed" style={chan !== "game" ? { display: "none" } : undefined}>
           {feed.map((x) => {
             const c = CATS[x.cat];
             return (
@@ -233,7 +251,7 @@ export default function NewsBroadcast({ news, onClose, timeAgo }) {
           })}
           {feed.length === 0 && (
             <div className="nb-empty">
-              {chan === "staff" ? "Штаб поки мовчить." : list.length ? "У цій рубриці поки порожньо." : "Поки новин немає. Війни, захоплення міст, союзи й пакти з'являтимуться тут."}
+              {list.length ? "У цій рубриці поки порожньо." : "Поки новин немає. Війни, захоплення міст, союзи й пакти з'являтимуться тут. А в «Газеті» й «ТБ» завжди є що почитати."}
             </div>
           )}
         </div>

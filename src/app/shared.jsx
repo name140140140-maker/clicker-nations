@@ -668,6 +668,25 @@ export function fmt(n) {
   return new Intl.NumberFormat("uk-UA").format(Math.max(0, Math.round(n)));
 }
 
+/* Скорочений запис великих чисел для тісних місць (карти Power/Points): 9 876 → 48.7K → 1.23M → 4.5B.
+   До 10 000 показуємо повне число, щоб воно не «стрибало» при малих сумах. */
+export function fmtCompact(n) {
+  const v = Math.max(0, Math.round(Number(n) || 0));
+  if (v < 10000) return fmt(v);
+  const units = [[1e12, "T"], [1e9, "B"], [1e6, "M"], [1e3, "K"]];
+  for (const [base, suffix] of units) {
+    if (v >= base) {
+      const x = v / base;
+      // 3 значущі цифри: 48.7K, 487K, 1.23M, 12.3M. Округлення не має «перестрибувати» одиницю (999.9K → 1M)
+      let s = x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1) : x.toFixed(2);
+      if (parseFloat(s) >= 1000 && base < 1e12) return fmtCompact(base * 1000);
+      s = s.replace(/\.?0+$/, "");
+      return s + suffix;
+    }
+  }
+  return fmt(v);
+}
+
 
 /* Формат "2 год 15 хв" / "45 хв" для таймерів і кулдаунів */
 export function fmtDuration(ms) {
@@ -1178,7 +1197,6 @@ const TRANSLATIONS = {
   nn_controlled_by: { uk: "Контролює", en: "Controlled by", ru: "Контролирует" },
   nn_region: { uk: "Область", en: "Region", ru: "Область" },
   nn_population: { uk: "Населення", en: "Population", ru: "Население" },
-  nn_importance: { uk: "Важливість", en: "Importance", ru: "Важность" },
   nn_attack_soon: { uk: "Атака — незабаром", en: "Attack — coming soon", ru: "Атака — скоро" },
 
   /* Tutorial modal chrome */

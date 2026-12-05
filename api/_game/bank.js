@@ -9,6 +9,7 @@ import { rateLimit, clientIp, SUPABASE_URL, serviceHeaders, fail } from "../_sec
 import { setPandemicState, countryStatus, pandemicEnd } from "../../src/pandemic.js";
 import { allPandemics } from "../../src/worldEvents.js";
 import { cureCost } from "../../src/cureCost.js";
+import { DISASTERS_ON } from "../../src/features.js";
 import { adjustPower } from "./pwrStore.js";
 import { addNews } from "./kv.js";
 
@@ -166,6 +167,7 @@ export default async function handler(req, res) {
     }
 
     if (op === "snaps" || op === "cure") {
+      if (!DISASTERS_ON) return fail(res, 403, "Знищення вірусів тимчасово вимкнено");
       if (!(await loadSim())) return fail(res, 500, "Помилка бази");
       const now = Date.now();
       const sick = allPandemics(now).filter((e) => {

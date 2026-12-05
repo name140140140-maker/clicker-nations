@@ -10,6 +10,7 @@
 const DAY = 864e5;
 export const EVT_REF_DAY = Math.floor(Date.UTC(2025, 6, 1) / DAY);
 
+import { DISASTERS_ON } from "./features.js";
 import { rnd, pickPandemic, diseaseByName, CONTAG_LABEL, lethalLabel, getManualPandemics, getCancelAt, getCures, pandemicEnd, popRate, arrivals } from "./pandemic.js";
 
 const pick = (arr, key) => arr[Math.floor(rnd(key) * arr.length) % arr.length];
@@ -35,7 +36,7 @@ const memo = new Map();
 function startsOnScheduled(day) {
   if (memo.has(day)) return memo.get(day);
   const out = [];
-  if (day >= EVT_REF_DAY) {
+  if (DISASTERS_ON && day >= EVT_REF_DAY) {
     const hour = (k) => 5 + Math.floor(rnd(k + day) * 17); // година UTC 05..21
     /* Пандемії — окремо (scheduledPandemics): вони тривають, доки їх не знищать */
     if (rnd("q" + day) < 0.09) {
@@ -72,6 +73,7 @@ function pandemicOfCell(cell) {
 /* Усі пандемії, що почались не пізніше моменту upTo (мс): за розкладом + запущені адміном */
 export function allPandemics(upTo = Date.now()) {
   const out = [];
+  if (!DISASTERS_ON) return out; // функціонал тимчасово вимкнено (src/features.js)
   const lastCell = Math.floor((Math.floor(upTo / DAY) - EVT_REF_DAY) / 25);
   for (let c = 0; c <= lastCell; c++) { const e = pandemicOfCell(c); if (e.start <= upTo) out.push(e); }
   for (const m of getManualPandemics()) {
@@ -130,6 +132,7 @@ export const activePandemics = (now = Date.now()) => activeEvents(now).filter((e
 
 /* Новини про події для WC NEWS: початки, поширення пандемій, завершення та скасування (лише вже настали). */
 export function eventNews(now = Date.now(), lookbackDays = 4) {
+  if (!DISASTERS_ON) return [];
   const today = Math.floor(now / DAY);
   const since = now - lookbackDays * DAY;
   const out = [];
@@ -174,6 +177,7 @@ export function eventNews(now = Date.now(), lookbackDays = 4) {
 /* Добовий вплив подій на населення країни (частка: −0.0003 = −0.03%). Використовує src/population.js. */
 export function eventRate(code, day) {
   let r = 0;
+  if (!DISASTERS_ON) return r;
   for (const e of allPandemics((day + 1) * DAY - 1)) r += popRate(e, code, day);
   for (let d = day - LOOKBACK; d <= day; d++) {
     for (const e of startsOn(d)) {

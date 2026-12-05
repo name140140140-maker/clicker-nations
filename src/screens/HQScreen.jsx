@@ -1,9 +1,11 @@
-import { useState, useEffect, useMemo, useCallback, lazy, Suspense } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense } from "react";
 import { DRONE_MODELS } from "../droneModels.js";
+import { DRONE_KINDS, DRONE_KIND_IDS, DRONE_COST, DRONE_COOLDOWN_MS, strikeReport } from "../droneStrike.js";
 import { Lock, Crown, X, Search, Settings, Mail, Handshake, Swords, Crosshair, Target, ArrowLeftRight, Palette, Shield, Compass, ArrowLeft, ChevronRight, Coins, Sparkles, Info, TrendingUp, BarChart2 } from "lucide-react";
 import { activeFor, activePandemics } from "../worldEvents";
+import { DISASTERS_ON } from "../features.js";
 import { UPG_MAX_LEVEL } from "../progressData";
-import { worldOp, progressOp } from "../powerApi";
+import { worldOp, progressOp, loadDroneDeaths } from "../powerApi";
 import { loadBank, bankDeposit, bankWithdraw, cureVirus, ensureSnaps, cureCost, CURE_BASE } from "../bank";
 import { setPandemicState, getCures, countryStatus, onPandemicChange, closedBordersOf, diseaseByName, CONTAG_LABEL, lethalLabel } from "../pandemic";
 import { virusByCountry, fmtPct } from "../virusStats";
@@ -365,7 +367,10 @@ export function HQScreen({ player, players, nations, isLeader, onChangeCountryCo
   const [droneModel, setDroneModel] = useState("quad");
   const [droneChoose, setDroneChoose] = useState(false);
   const [sniperRun, setSniperRun] = useState(null); // null | { country } — замах
-  const [droneRun, setDroneRun] = useState(null); // null | { city, country } — політ дрона
+  const [droneRun, setDroneRun] = useState(null); // null | { city, country, kind, ticket } — політ дрона
+  const [droneTarget, setDroneTarget] = useState(null); // null | { city, country } — місто обране, лишилось обрати ціль
+  const [droneBusy, setDroneBusy] = useState(false);
+  const lastStrike = useRef(null); // відповідь сервера про наслідки останнього удару
   const [defPick, setDefPick] = useState(false); // вибір власного міста на карті
   const [defCity, setDefCity] = useState(null); // { id, name, rid, key }
   const [defLevel, setDefLevel] = useState(0);
@@ -574,17 +579,69 @@ export function HQScreen({ player, players, nations, isLeader, onChangeCountryCo
     );
   }
 
+  if (view === "army" && droneTarget && !droneRun) {
+    const { city: tCity, country: tCountry } = droneTarget;
+    /* Плата й пауза знімаються на сервері під час запуску; тут лише запускаємо й показуємо помилку */
+    const launch = async (kind) => {
+      if (droneBusy) return;
+      setDroneBusy(true);
+      cnSfx.navSwitch();
+      const r = await worldPaid("drone-start", { defender: tCountry, cityKey: tCity.key || "", kind, model: droneModel }, onUpdatePlayer);
+      setDroneBusy(false);
+      if (!r.ok) { cnSfx.error(); setDroneTarget(null); setWarMsg("✗ " + (r.reason || "Не вдалося запустити дрон")); return; }
+      lastStrike.current = null;
+      setDroneTarget(null);
+      setDroneRun({ city: tCity, country: tCountry, kind, ticket: r.ticket });
+    };
+    return (
+      <div style={{ position: "fixed", inset: 0, zIndex: 9999, background: "linear-gradient(#0d1b2a,#16283d)", color: "#fff", display: "flex", flexDirection: "column", padding: "18px 16px", overflowY: "auto" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+          <div style={{ fontSize: 20, fontWeight: 800 }}>Обери ціль</div>
+          <button onClick={() => { cnSfx.navSwitch(); setDroneTarget(null); }} disabled={droneBusy} style={{ background: "rgba(255,255,255,.12)", border: 0, color: "#fff", borderRadius: 10, padding: "8px 14px", fontSize: 15 }}>✕</button>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14, fontSize: 14, opacity: 0.85 }}>
+          <Flag code={tCountry} size={18} /> <span>{tCity.name} · {COUNTRY_MAP[tCountry]?.name || ""}</span>
+        </div>
+        {DRONE_KIND_IDS.map((id, i) => {
+          const k = DRONE_KINDS[id];
+          return (
+            <button key={id} className="cn-dk-item" disabled={droneBusy} onClick={() => launch(id)}
+              style={{ animationDelay: i * 70 + "ms", display: "flex", alignItems: "center", gap: 14, width: "100%", textAlign: "left", marginBottom: 10, padding: "12px 14px", borderRadius: 16, border: "2px solid rgba(255,255,255,.14)", background: "rgba(255,255,255,.06)", color: "#fff", opacity: droneBusy ? 0.6 : 1 }}>
+              <span style={{ fontSize: 30, lineHeight: 1, width: 40, textAlign: "center", flex: "none" }}>{k.icon}</span>
+              <span style={{ minWidth: 0 }}>
+                <span style={{ display: "block", fontSize: 17, fontWeight: 800 }}>{i + 1}. {k.name}</span>
+                <span style={{ display: "block", fontSize: 13, opacity: 0.8, marginTop: 2 }}>{k.desc}</span>
+              </span>
+            </button>
+          );
+        })}
+        <div style={{ marginTop: "auto", paddingTop: 10, fontSize: 12.5, opacity: 0.7, lineHeight: 1.45 }}>
+          Удар коштує {fmt(DRONE_COST)} Power, далі дрон перезаряджається {Math.round(DRONE_COOLDOWN_MS / 60000)} хв. Дрон може влучити в будівлю, а може в дерево чи дорогу: тоді нічого не станеться. Якщо влучить в об'єкт, є шанс, що постраждають люди й населення країни зменшиться.
+        </div>
+      </div>
+    );
+  }
+
   if (view === "army" && droneRun) {
     return (
       <Suspense fallback={<LazyFallback />}>
         <DroneGame
           model={droneModel}
           city={droneRun.city}
+          kind={droneRun.kind}
           targetName={droneRun.country ? COUNTRY_MAP[droneRun.country]?.name : ""}
+          onStrike={async (hit) => {
+            const r = await worldOp("drone-result", { ticket: droneRun.ticket, hit });
+            lastStrike.current = r && r.ok ? r : null;
+            if (r && r.ok) loadDroneDeaths(true).catch(() => {});
+            return r;
+          }}
           onClose={(ok) => {
             const c = droneRun.city;
+            const k = DRONE_KINDS[droneRun.kind] || DRONE_KINDS.city;
+            const r = lastStrike.current;
             setDroneRun(null);
-            setWarMsg(ok ? `✓ Дрон влучив у ціль у місті ${c.name}` : "Дрон не влучив у ціль");
+            setWarMsg(r ? `🚁 ${k.name}, ${c.name}: ${strikeReport(r)}` : ok ? `✓ Дрон влучив у ціль у місті ${c.name}` : "Дрон не влучив у ціль");
           }}
         />
       </Suspense>
@@ -593,7 +650,7 @@ export function HQScreen({ player, players, nations, isLeader, onChangeCountryCo
 
   if (view === "army" && defPick) {
     return (
-      <div className="cn-hq" style={{ "--hq": color }}>
+      <div className="cn-hq cn-hq--map" style={{ "--hq": color }}>
         <MapScreen
           players={players}
           me={player}
@@ -618,7 +675,7 @@ export function HQScreen({ player, players, nations, isLeader, onChangeCountryCo
 
   if (view === "army" && warPick) {
     return (
-      <div className="cn-hq" style={{ "--hq": color }}>
+      <div className="cn-hq cn-hq--map" style={{ "--hq": color }}>
         <MapScreen
           players={players}
           me={player}
@@ -643,6 +700,8 @@ export function HQScreen({ player, players, nations, isLeader, onChangeCountryCo
               }
               if (warPick.drone) {
                 if (cid === player.countryCode) { cnSfx.error(); setWarMsg("✗ Не можна бити по власній країні"); setWarPick(null); return; }
+                const droneBlock = attackBlockReason(dip, player.countryCode, cid);
+                if (droneBlock) { cnSfx.error(); setWarMsg("✗ " + droneBlock); setWarPick(null); return; }
                 setWarPick({ step: "city", country: cid, drone: true });
                 return;
               }
@@ -656,7 +715,7 @@ export function HQScreen({ player, players, nations, isLeader, onChangeCountryCo
               setWarPick({ step: "city", country: cid });
             },
             onPickCity: (city) => {
-              if (warPick.drone) { const country = warPick.country; setWarPick(null); cnSfx.navSwitch(); setDroneRun({ city, country }); return; }
+              if (warPick.drone) { const country = warPick.country; setWarPick(null); cnSfx.navSwitch(); setDroneTarget({ city, country }); return; }
               declareOn(city);
             },
             onCancel: () => setWarPick(null),
@@ -668,7 +727,7 @@ export function HQScreen({ player, players, nations, isLeader, onChangeCountryCo
 
   if (view === "diplomacy" && pickKind) {
     return (
-      <div className="cn-hq" style={{ "--hq": color }}>
+      <div className="cn-hq cn-hq--map" style={{ "--hq": color }}>
         <MapScreen
           players={players}
           me={player}
@@ -918,7 +977,7 @@ function BankPanel({ me, players, isLeader, onUpdatePlayer }) {
       <div className="cn-bank-card">
         <div className="cn-bank-label">Банк країни {COUNTRY_MAP[code]?.name || code}</div>
         <div className="cn-bank-sum">{bank === undefined ? "…" : bank === null ? "—" : fmt(bank.balance)} <small>Power</small></div>
-        <div className="cn-bank-hint">Вносити можуть усі гравці країни. Зняти може лише лідер. З банку оплачується знищення вірусів.</div>
+        <div className="cn-bank-hint">Вносити можуть усі гравці країни. Зняти може лише лідер.{DISASTERS_ON ? " З банку оплачується знищення вірусів." : ""}</div>
       </div>
       <div className="cn-bank-form">
         <input className="cn-bank-input" inputMode="numeric" placeholder="Сума Power" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9\s]/g, ""))} />
@@ -1084,7 +1143,7 @@ function ArmyPanel({ war, msg, onDeclare, onLaunchDrone, onSniper, onChangeCount
           </span>
         </button>
       )}
-      <HqRowTile Icon={Target} label="Замах" hint="Снайпер на даху: дочекайся лідера й влуч" onClick={onSniper} />
+      {DISASTERS_ON && <HqRowTile Icon={Target} label="Замах" hint="Снайпер на даху: дочекайся лідера й влуч" onClick={onSniper} />}
       <HqRowTile Icon={Crosshair} label="Запустити дрон" hint="Обери місто й сам керуй дроном у 3D" onClick={onLaunchDrone} />
       <HqRowTile Icon={ArrowLeftRight} label="Змінити країну" hint={"Зараз: " + (COUNTRY_MAP[player.countryCode]?.name || "—") + ". Раз на добу, не під час війни"} onClick={onChangeCountry} />
       {ARMY_SUBS.map((x) => (

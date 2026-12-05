@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { CalendarDays, Users, ChevronDown, ChevronLeft, Search, Settings, Wrench, Mail, Check, Trash2, Swords, ShieldCheck, UserCog, Newspaper, Compass, MousePointerClick, ChevronRight, Play } from "lucide-react";
 import { renderWorldImage } from "../map/exportImage";
 import { activePandemics } from "../worldEvents";
+import { DISASTERS_ON } from "../features.js";
 import { powerAdminSet, adminPlayerOp, adminSetLeader, worldOp, progressOp, stateOp } from "../powerApi";
 import { setPandemicState, DISEASES } from "../pandemic";
 import { loadChangelog, saveChangelog } from "../nations";
@@ -714,11 +715,11 @@ export function SettingsScreen({ me, theme, onChangeTheme, onBack, onSetPlayer, 
                       : Date.now() < tvTest.until
                         ? "Тестовий випуск зараз в ефірі (вкладка «ТБ» у світових новинах)."
                         : "Останній тест завершено."
-                    : "Після таймера у вкладці «ТБ» світових новин 30 хвилин іде випуск, незалежно від ранку чи вечора. Бачать усі гравці."}
+                    : "Після таймера у вкладці «ТБ» світових новин 30 хвилин іде випуск, незалежно від ранку чи вечора. Бачать усі гравці. Якщо реальних подій немає, редакція сама вигадає кілька (з позначкою «вигадка»), тож випуск не буде порожнім."}
                 </div>
               </AdmSec>
 
-              <AdmSec id="pandemic" cur={admSec} setCur={setAdmSec} Icon={Wrench} title="Пандемія" badge={activePandemics().length ? String(activePandemics().length) : null}>
+              {DISASTERS_ON && <AdmSec id="pandemic" cur={admSec} setCur={setAdmSec} Icon={Wrench} title="Пандемія" badge={activePandemics().length ? String(activePandemics().length) : null}>
                 <div className="cn-adm-row">
                   <select className="cn-adm-in" value={pdCode} onChange={(e) => setPdCode(e.target.value)}>
                     {[...COUNTRIES].sort((a, b) => a.name.localeCompare(b.name, "uk")).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -738,7 +739,7 @@ export function SettingsScreen({ me, theme, onChangeTheme, onBack, onSetPlayer, 
                     : "Зараз пандемій немає."}{" "}
                   Запуск працює в будь-якій країні, навіть поза списком 20 осередків. Припинення зупиняє вірус у всіх країнах одразу.
                 </div>
-              </AdmSec>
+              </AdmSec>}
 
               <AdmSec id="maint" cur={admSec} setCur={setAdmSec} Icon={Wrench} title="Технічна перерва" badge={maintenance.enabled ? "ON" : null}>
                 <div className="cn-adm-row">

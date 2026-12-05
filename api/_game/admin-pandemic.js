@@ -4,12 +4,14 @@
 
 import { verifyTelegramInitData } from "../_telegramAuth.js";
 import { adminIds, rateLimit, clientIp, SUPABASE_URL, serviceHeaders, fail } from "../_security.js";
+import { DISASTERS_ON } from "../../src/features.js";
 
 const KEY = "cfg:pandemic";
 const DAY = 864e5;
 
 export default async function handler(req, res) {
   if (req.method !== "POST") return fail(res, 405, "Method not allowed");
+  if (!DISASTERS_ON) return fail(res, 403, "Пандемії тимчасово вимкнено (src/features.js)");
   if (!rateLimit("admin-pandemic:" + clientIp(req), 20, 60_000)) return fail(res, 429, "Забагато запитів");
   const BOT_TOKEN = process.env.BOT_TOKEN;
   if (!BOT_TOKEN || !process.env.SUPABASE_SERVICE_KEY) return fail(res, 500, "Сервер не налаштований");

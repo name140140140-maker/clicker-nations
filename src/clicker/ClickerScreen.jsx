@@ -15,15 +15,16 @@ import { attachFx, spawnText, spawnSparks, spawnRing } from "./fx.js";
 import { seasonPath, dailyGoals, rollBaseline } from "./progress.js";
 import { Planet } from "./Planet.jsx";
 import {
-  COUNTRY_MAP, Flag, GemIcon, NewsModal, WarHud, cnSfx, energyRegenOf, fmt, getCurrentEnergy, liveStore, maxEnergyOf,
+  COUNTRY_MAP, Flag, GemIcon, NewsModal, WarHud, cnSfx, energyRegenOf, fmt, fmtCompact, getCurrentEnergy, liveStore, maxEnergyOf,
   openSupportChat, warPhase, warSide,
 } from "../app/shared.jsx";
 
 /* ---------- Листкові компоненти (оновлюються на кожен тап, решта екрана — ні) ---------- */
 
-function LiveNumber({ field, className = "cc-stat-value" }) {
+function LiveNumber({ field, className = "cc-stat-value", compact = false }) {
   const v = useStore(liveStore, (s) => (s ? Number(s[field]) || 0 : 0));
-  return <span className={className}>{fmt(v)}</span>;
+  // compact: 48 712 345 → «48.7M» (без трьох крапок у тісній картці); повне число — у підказці
+  return <span className={className} title={compact ? fmt(v) : undefined}>{compact ? fmtCompact(v) : fmt(v)}</span>;
 }
 
 function EnergyBar({ player }) {
@@ -38,8 +39,21 @@ function EnergyBar({ player }) {
   const pct = Math.max(0, Math.min(100, (energy / max) * 100));
   const empty = energy < 1;
   const tone = pct > 50 ? "high" : pct > 20 ? "mid" : "low";
+  const isFull = energy >= max - 0.01;
+  /* Легкий ефект: поки енергія наповнюється — по шкалі пробігає відблиск; на повній шкалі — коротке світіння */
+  const [flash, setFlash] = useState(false);
+  const wasFull = useRef(null);
+  useEffect(() => {
+    if (wasFull.current === null) { wasFull.current = isFull; return undefined; } // перше відображення: без ефекту
+    const justFilled = isFull && wasFull.current === false;
+    wasFull.current = isFull;
+    if (!justFilled) { if (!isFull) setFlash(false); return undefined; }
+    setFlash(true);
+    const id = setTimeout(() => setFlash(false), 1000);
+    return () => clearTimeout(id);
+  }, [isFull]);
   return (
-    <div data-tut="energy" className={"cc-energy cc-energy--" + tone}>
+    <div data-tut="energy" className={"cc-energy cc-energy--" + tone + (!isFull ? " cc-energy--charging" : "") + (flash ? " cc-energy--flash" : "")}>
       <div className="cc-energy-row">
         <span className="cc-energy-label"><Zap size={16} strokeWidth={3} aria-hidden="true" /> Енергія</span>
         <span className="cc-energy-val"><b>{Math.floor(energy)}</b> / {max}</span>
@@ -257,11 +271,7 @@ export function ClickerScreen({
       <div className="cc-stats" data-tut="power" style={inBattle ? { display: "none" } : undefined}>
         <div className="cc-stat cc-stat--power" aria-label="Power">
           <GemIcon size={30} className="cn-power-icon cn-power-icon--power" />
-          <span className="cc-stat-col"><span className="cc-stat-label">Power</span><LiveNumber field="power" /></span>
-        </div>
-        <div className="cc-stat cc-stat--points" aria-label="Points">
-          <GemIcon size={30} className="cn-power-icon cn-power-icon--points" />
-          <span className="cc-stat-col"><span className="cc-stat-label">Points</span><span className="cc-stat-value">{fmt(player.points || 0)}</span></span>
+          <span className="cc-stat-col"><span className="cc-stat-label">Power</span><LiveNumber field="power" compact /></span>
         </div>
       </div>
 

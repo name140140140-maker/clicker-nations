@@ -3,6 +3,7 @@ import { useState, useEffect, useMemo } from "react";
 import { User, RefreshCw, Crown, ArrowLeft, Play } from "lucide-react";
 import { fmtPopulation, loadCities, cityKey } from "../map/cities";
 import { computeNationPops, fmtPop, fmtDelta } from "../population";
+import { loadDroneDeaths } from "../powerApi";
 import { COUNTRIES, COUNTRY_MAP, Flag, Nick, ProfileIconGlyph, bannerById, cnSfx, countriesRev, fmt, iconById, t } from "../app/shared.jsx";
 import { MapReplayModal } from "./MapReplayModal.jsx";
 
@@ -28,7 +29,7 @@ export function LeaderboardScreen({ me, players, loading, onRefresh, onBack, lan
       }
       setCityStats(m);
       /* Справжнє населення країн (з щоденною зміною) замість суми міст */
-      computeNationPops(nations).then((pops) => {
+      loadDroneDeaths().then((dd) => computeNationPops(nations, dd)).then((pops) => {
         if (off) return;
         const next = { ...m };
         for (const code of Object.keys(pops)) {

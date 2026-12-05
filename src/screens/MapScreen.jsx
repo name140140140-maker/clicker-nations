@@ -1,17 +1,21 @@
-import { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useMemo } from "react";
 import { X, ChevronDown, Search, Swords, ShieldCheck, Compass, ChevronRight } from "lucide-react";
 import TerritoryMap, { GLOBE_SUPPORTED } from "../TerritoryMap";
 import { fmtPopulation, loadCities, cityKey } from "../map/cities";
 import { activeFor } from "../worldEvents";
-import { worldOp } from "../powerApi";
+import { DISASTERS_ON } from "../features.js";
+import AntarcticaCard from "./AntarcticaCard.jsx";
+import { worldOp, loadDroneDeaths } from "../powerApi";
 import { onPandemicChange } from "../pandemic";
 import { virusByCountry, worldVirus, fmtBig, fmtPct, virusColor, VIRUS_SCALE, VIRUS_HEALTHY } from "../virusStats";
 import { computeNationPops, fmtPop, fmtDelta } from "../population";
-import { COUNTRIES, COUNTRY_MAP, Flag, MapLegend, cnSfx, dipRelation, fmt, fmtDuration, getLeader, isSuperAdmin, loadActiveWars, t, visibleInterval, warPhase, worldPaid } from "../app/shared.jsx";
+import { COUNTRIES, COUNTRY_MAP, Flag, cnSfx, dipRelation, fmt, fmtDuration, getLeader, isSuperAdmin, t, worldPaid } from "../app/shared.jsx";
 import { setTick, clearTick } from "../core/ticker.js";
 
  // Power за оголошення війни
 const FREE_CAPTURE_COST = 5000;
+/* Антарктида — нейтральна територія з особливою карткою (src/screens/AntarcticaCard.jsx) */
+const AQ_RID = "39004313B39422738209134";
 
 
 /* Легенда режиму «Вірус»: перемикач метрики, шкала кольорів, підсумок активних пандемій */
@@ -114,9 +118,6 @@ export function MapScreen({ players, me, loading, onRefresh, nations, lang = "uk
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQ, setSearchQ] = useState("");
   const [searchRes, setSearchRes] = useState([]);
-  const [wars, setWars] = useState([]);
-  const [warsOpen, setWarsOpen] = useState(false);
-  const [, setWarTick] = useState(0);
   const [claimBusy, setClaimBusy] = useState(false);
   const [claimMsg, setClaimMsg] = useState(null); // { ok, text }
   const [globe, setGlobe] = useState(() => {
@@ -131,6 +132,15 @@ export function MapScreen({ players, me, loading, onRefresh, nations, lang = "uk
     });
   };
   useEffect(() => { setClaimMsg(null); }, [selected?.rid]);
+
+  /* Карта завжди на весь екран, як у вкладці «Карта»: де б її не відкрили (вибір цілі, міста, країни), знімаємо відступи контейнера */
+  const rootRef = useRef(null);
+  useLayoutEffect(() => {
+    const host = rootRef.current && rootRef.current.closest(".cn-content");
+    if (!host || host.classList.contains("cn-content--map")) return undefined;
+    host.classList.add("cn-content--map");
+    return () => host.classList.remove("cn-content--map");
+  }, []);
 
   /* Режими карти: плоска/глобус та шар «Вірус» (колір країн за захворюваністю або летальністю) */
   const [virusMode, setVirusMode] = useState(() => {
@@ -149,7 +159,7 @@ export function MapScreen({ players, me, loading, onRefresh, nations, lang = "uk
     setVirusMode(on);
     try { localStorage.setItem("cn_map_virus", on ? "1" : "0"); } catch { /* ignore */ }
   };
-  const virusShown = virusMode || !!pick?.virus; // при виборі країни для закриття кордону вірус показуємо завжди
+  const virusShown = DISASTERS_ON && (virusMode || !!pick?.virus); // при виборі країни для закриття кордону вірус показуємо завжди
   const virusNow = useMemo(() => {
     const now = Date.now();
     return { byCountry: virusByCountry(now), world: worldVirus(now) };
@@ -169,7 +179,7 @@ export function MapScreen({ players, me, loading, onRefresh, nations, lang = "uk
   const [natPops, setNatPops] = useState({});
   useEffect(() => {
     let off = false;
-    computeNationPops(nations).then((p) => { if (!off) setNatPops(p); }).catch(() => {});
+    loadDroneDeaths().then((dd) => computeNationPops(nations, dd)).then((p) => { if (!off) setNatPops(p); }).catch(() => {});
     return () => { off = true; };
   }, [nations]);
   /* Скільки міст зараз контролює кожна країна (захоплені міста мають власний запис) */
@@ -184,25 +194,6 @@ export function MapScreen({ players, me, loading, onRefresh, nations, lang = "uk
     return out;
   }, [citiesData, owners, nations?.cityOwners]);
 
-  /* Активні конфлікти: завантажуємо при вході, при оновленні та раз на хвилину */
-  const loadWars = useCallback(async () => {
-    try {
-      const list = await loadActiveWars();
-      setWars(list.filter((w) => warPhase(w) !== "finish").sort((a, b) => a.createdAt - b.createdAt));
-    } catch {
-      /* ignore */
-    }
-  }, []);
-  useEffect(() => {
-    loadWars();
-    const iv = visibleInterval(loadWars, 60000);
-    const tk = setTick(() => setWarTick((n) => n + 1), 15000);
-    return () => {
-      clearTick(iv);
-      clearTick(tk);
-    };
-  }, [loadWars]);
-
   const runSearch = (q) => {
     setSearchQ(q);
     setSearchRes(mapRef.current ? mapRef.current.search(q, lang) : []);
@@ -214,16 +205,6 @@ export function MapScreen({ players, me, loading, onRefresh, nations, lang = "uk
     setSearchRes([]);
     if (mapRef.current) mapRef.current.goTo(item);
   };
-  const flyToWar = async (w) => {
-    try {
-      const data = await loadCities();
-      const c = data.list[w.cityId] || data.list.find((x) => cityKey(x) === w.cityKey);
-      if (c && mapRef.current) mapRef.current.flyTo(c.x, c.y, 6.5);
-    } catch {
-      /* ignore */
-    }
-  };
-
   const stats = useMemo(() => {
     const power = {};
     const count = {};
@@ -241,6 +222,7 @@ export function MapScreen({ players, me, loading, onRefresh, nations, lang = "uk
   const selectedCountry = selected?.ownerId ? COUNTRY_MAP[selected.ownerId] : null;
   const kind = !selected ? null : !selected.ownerId ? "free" : selected.ownerId === me?.countryCode ? "own" : "occupied";
   const cityName = (c) => (lang === "uk" && c.u ? c.u : c.n);
+  const isAQ = !!selected && (selected.rid === AQ_RID || selected.ownerId === "AQ" || /^(Antarctica|Антарктида)$/i.test(selected.name || ""));
 
   useEffect(() => {
     if (!selectedCountry) {
@@ -322,13 +304,8 @@ export function MapScreen({ players, me, loading, onRefresh, nations, lang = "uk
       </>
     ) : null;
 
-  const goToMine = () => {
-    const rid = Object.keys(owners).find((r) => owners[r] === me?.countryCode);
-    if (rid && mapRef.current) mapRef.current.flyToRid(rid);
-  };
-
   return (
-    <div className="cn-map-screen">
+    <div className="cn-map-screen" ref={rootRef}>
       <div className="cn-map-viewport-wrap">
         <div className="cn-map-top">
           {searchOpen ? (
@@ -366,7 +343,7 @@ export function MapScreen({ players, me, loading, onRefresh, nations, lang = "uk
           ) : (
             <>
               <div className="cn-map-title">{t(lang, "nav_map")}</div>
-              <div className="cn-map-sub">{t(lang, "nn_map_hint")}</div>
+              <div className="cn-map-sub cn-map-sub--fade">{t(lang, "nn_map_hint")}</div>
             </>
           )}
         </div>
@@ -375,9 +352,13 @@ export function MapScreen({ players, me, loading, onRefresh, nations, lang = "uk
             <div className="cn-mode-head">Вигляд</div>
             <button type="button" className={"cn-mode-opt" + (!globe ? " on" : "")} onClick={() => { if (globe) toggleGlobe(); setModeMenu(false); }}>Звичайна карта</button>
             {GLOBE_SUPPORTED && <button type="button" className={"cn-mode-opt" + (globe ? " on" : "")} onClick={() => { if (!globe) toggleGlobe(); setModeMenu(false); }}>Глобус</button>}
+            {DISASTERS_ON && (
+              <>
             <div className="cn-mode-head">Шар</div>
             <button type="button" className={"cn-mode-opt" + (!virusMode ? " on" : "")} onClick={() => { setVirus(false); setModeMenu(false); }}>Країни</button>
             <button type="button" className={"cn-mode-opt" + (virusMode ? " on" : "")} onClick={() => { setVirus(true); setModeMenu(false); }}>Вірус: хворі й померлі</button>
+              </>
+            )}
           </div>
         )}
         <div className="cn-tmap-viewport">
@@ -398,7 +379,6 @@ export function MapScreen({ players, me, loading, onRefresh, nations, lang = "uk
             tools={[
               { id: "mode", label: "Режим карти", svg: '<path d="m12 2 10 5-10 5L2 7z"/><path d="m2 12 10 5 10-5"/><path d="m2 17 10 5 10-5"/>', onClick: () => setModeMenu((v) => !v) },
               { id: "search", label: "Пошук", svg: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>', onClick: () => setSearchOpen((v) => !v) },
-              { id: "refresh", label: "Оновити", svg: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>', onClick: () => { onRefresh(); loadWars(); } },
             ]}
             cityOwners={nations?.cityOwners}
             selectedZoneOwner={selected?.ownerId || null}
@@ -410,45 +390,6 @@ export function MapScreen({ players, me, loading, onRefresh, nations, lang = "uk
             }}
           />
         </div>
-        {!selected && (
-          <div className="cn-map-bottom">
-      <div className="cn-conflicts">
-        <button type="button" className="cn-conflicts-head" onClick={() => setWarsOpen((v) => !v)} aria-expanded={warsOpen}>
-          <Swords size={15} />
-          <span>Активні конфлікти</span>
-          <b className={"cn-conflicts-count" + (wars.length ? " cn-conflicts-count--on" : "")}>{wars.length}</b>
-          <ChevronRight size={16} className={"cn-conflicts-chev" + (warsOpen ? " cn-conflicts-chev--open" : "")} />
-        </button>
-        {warsOpen && (
-          <div className="cn-conflicts-list">
-            {wars.length === 0 && <div className="cn-conflicts-empty">Зараз немає активних війн</div>}
-            {wars.map((w) => {
-              const ph = warPhase(w);
-              const left = ph === "prep" ? w.prepEnd - Date.now() : w.battleEnd - Date.now();
-              return (
-                <button type="button" key={w.id} className="cn-conflict-row" onClick={() => flyToWar(w)}>
-                  <span className="cn-conflict-sides">
-                    <Flag code={w.attacker} size={16} /> <span>{COUNTRY_MAP[w.attacker]?.name || w.attacker}</span>
-                    <Swords size={12} className="cn-conflict-vs" />
-                    <Flag code={w.defender} size={16} /> <span>{COUNTRY_MAP[w.defender]?.name || w.defender}</span>
-                  </span>
-                  <span className="cn-conflict-meta">
-                    за {w.cityName} · {ph === "prep" ? "підготовка" : "битва"} · {fmtDuration(left)}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </div>
-            <div className="cn-map-bottom-row">
-              {virusShown ? <VirusLegend metric={virusMetric} onMetric={setVirusMetric} world={virusNow.world} /> : <MapLegend lang={lang} myColor={myCountry?.color} />}
-              <button className="cn-map-mine-pill" type="button" onClick={goToMine}>
-                <Compass size={14} /> {t(lang, "nn_goto_mine")}
-              </button>
-            </div>
-          </div>
-        )}
         {selectedCity && selected && (
           <div className="cn-map-card cn-map-card--anim cn-city-card" key={"city" + selectedCity.city.i}>
             <button className="cn-map-card-close" onClick={() => { setSelectedCity(null); setSelected(null); }} type="button" aria-label="Закрити">
@@ -472,17 +413,12 @@ export function MapScreen({ players, me, loading, onRefresh, nations, lang = "uk
             {!selectedCity.city.f && (
               <div className="cn-city-line">{t(lang, "nn_population")}: <b>{fmtPopulation(selectedCity.city.p)}</b></div>
             )}
-            <div className="cn-city-importance">
-              <span>{t(lang, "nn_importance")}</span>
-              <span className="cn-city-importance-bar"><span style={{ width: selectedCity.city.imp + "%" }} /></span>
-              <b>{selectedCity.city.imp}%</b>
-            </div>
             {relTag && <div className={"cn-rel-tag cn-rel-tag--" + relTag.cls}>{relTag.text}</div>}
             {pick ? (
               pick.step === "city" ? cityPickBtn : pickBtn
             ) : kind === "free" ? (
               claimBtn(selected)
-            ) : (
+            ) : kind === "own" ? null : (
               <button className="cn-primary-btn cn-city-attack" type="button" disabled>
                 <span className="cn-primary-btn-label">{t(lang, "nn_attack_soon")}</span>
               </button>
@@ -491,7 +427,11 @@ export function MapScreen({ players, me, loading, onRefresh, nations, lang = "uk
           </div>
         )}
 
-        {selected && !selectedCity && (
+        {selected && !selectedCity && isAQ && !pick && (
+          <AntarcticaCard onClose={() => setSelected(null)} researchers={stats.count.AQ || 0} />
+        )}
+
+        {selected && !selectedCity && !(isAQ && !pick) && (
           <div className="cn-map-card cn-map-card--anim" key={selected.rid}>
             <button className="cn-map-card-close" onClick={() => setSelected(null)} type="button" aria-label="Закрити">
               <X size={14} />

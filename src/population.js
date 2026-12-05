@@ -97,7 +97,7 @@ export const fmtDelta = (n) => (n === 0 ? "0" : (n > 0 ? "+" : "−") + Math.abs
 /* Населення поточних власників: { [код]: [населення, зміна за добу] }.
    Місто несе частку населення країни-засновника (за базовим володінням областей), тож загальна сума світу
    дорівнює реальному населенню, а захоплення міста переносить людей до переможця. */
-export async function computeNationPops(nations) {
+export async function computeNationPops(nations, deaths) {
   const [cities, ro] = await Promise.all([loadCities(), loadRegionOwners()]);
   const out = {};
   if (!cities?.list?.length || !ro) return out;
@@ -124,5 +124,7 @@ export async function computeNationPops(nations) {
     row[0] += (c.p || 0) * scale[base];
     row[1] += (c.p || 0) * dscale[base];
   }
+  /* Загиблі від ударів дронів у цьому сезоні (з сервера, див. api/_game/world.js: pop-deaths) */
+  if (deaths) for (const code of Object.keys(deaths)) if (out[code]) out[code][0] = Math.max(0, out[code][0] - (Number(deaths[code]) || 0));
   return out;
 }

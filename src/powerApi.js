@@ -46,5 +46,17 @@ export const adminSetLeader = (countryCode, playerId) => leaderCall("admin-set",
 /* Дії у світі (захоплення, війни, дипломатія, кордони, адмін-карта): виконує сервер (api/_game/world.js) */
 export const worldOp = (op, body = {}) => gameCall("world", { op, ...body });
 
+/* Загиблі від ударів дронів за сезон { країна: кількість }: кеш на хвилину, поза Telegram чи при помилці — порожньо */
+let droneDeathsCache = { at: 0, data: {} };
+export async function loadDroneDeaths(force = false) {
+  if (!force && Date.now() - droneDeathsCache.at < 60000) return droneDeathsCache.data;
+  try {
+    const r = await worldOp("pop-deaths");
+    if (r && r.ok && r.deaths) droneDeathsCache = { at: Date.now(), data: r.deaths };
+    else droneDeathsCache = { at: Date.now(), data: droneDeathsCache.data };
+  } catch { droneDeathsCache = { at: Date.now(), data: droneDeathsCache.data }; }
+  return droneDeathsCache.data;
+}
+
 /* Загальний стан гри, пошта, журнал оновлень: виконує сервер (api/_game/state.js) */
 export const stateOp = (op, body = {}) => gameCall("state", { op, ...body });

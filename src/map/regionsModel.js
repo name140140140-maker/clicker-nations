@@ -16,14 +16,17 @@ export async function buildRegionModel(topology, yieldFn = async () => {}) {
 
   // 1. Арки → текст координат + межі арки.
   const arcText = new Array(arcCount);
+  const arcBorderGeom = new Array(arcCount); // лише для арок, що перетинають антимеридіан: готова геометрія лінії без стрибка
   const arcPts = new Array(arcCount); // Float64Array [lng0, lat0, lng1, lat1, …] — для міст і зон
   const arcBBox = new Float64Array(arcCount * 4);
   for (let a = 0; a < arcCount; a++) {
     const raw = topology.arcs[a];
     const len = raw.length;
-    const parts = new Array(len);
+    const parts = [];
     const pts = new Float64Array(len * 2);
     let qx = 0, qy = 0;
+    let prevLng = null, prevLat = 0;
+    let jumpAt = -1; // індекс у parts, де арка перетинає антимеридіан
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (let i = 0; i < len; i++) {
       if (tr) { qx += raw[i][0]; qy += raw[i][1]; } else { qx = raw[i][0]; qy = raw[i][1]; }
@@ -37,7 +40,24 @@ export async function buildRegionModel(topology, yieldFn = async () => {}) {
       if (lat > maxY) maxY = lat;
       pts[2 * i] = lng;
       pts[2 * i + 1] = lat;
-      parts[i] = "[" + lng + "," + lat + "]";
+      const pt = "[" + lng + "," + lat + "]";
+      /* Кільце перетинає лінію зміни дат (Антарктида: берег іде навколо полюса, між -180° і 180° дані не замкнені).
+         Пряме з'єднання «через весь світ» давало на плоскій карті клин, а на глобусі — діру навколо полюса.
+         Для заливки замикаємо кільце вздовж краю проєкції (дно/верх карти), для ліній розрізаємо арку на дві частини. */
+      if (prevLng !== null && Math.abs(lng - prevLng) > 180) {
+        const capLat = (prevLat + lat) / 2 < 0 ? -MERC_LAT : MERC_LAT;
+        const fromEdge = prevLng < 0 ? -180 : 180; // край, на якому закінчилась попередня точка
+        const toEdge = lng > 0 ? 180 : -180; // край, з якого починається наступна
+        if (jumpAt < 0) jumpAt = parts.length;
+        parts.push("[" + fromEdge + "," + capLat + "]", "[" + toEdge + "," + capLat + "]", "[" + toEdge + "," + lat + "]");
+      }
+      parts.push(pt);
+      prevLng = lng; prevLat = lat;
+    }
+    if (jumpAt >= 0) {
+      // лінія узбережжя без «мосту» через весь світ: дві частини до й після стрибка (3 службові точки пропускаємо)
+      const left = parts.slice(0, jumpAt), right = parts.slice(jumpAt + 3);
+      arcBorderGeom[a] = '{"type":"MultiLineString","coordinates":[' + [left, right].filter((l) => l.length > 1).map((l) => "[" + l.join(",") + "]").join(",") + "]}";
     }
     arcPts[a] = pts;
     arcText[a] = parts.join(",");
@@ -134,7 +154,7 @@ export async function buildRegionModel(topology, yieldFn = async () => {}) {
         const two = arcRegions[2 * a + 1] >= 0 ? 1 : 0;
         chunks.push(
           (chunks.length > 1 ? "," : "") +
-            `{"type":"Feature","id":${a},"properties":{"two":${two}},"geometry":{"type":"LineString","coordinates":[${arcText[a]}]}}`,
+            `{"type":"Feature","id":${a},"properties":{"two":${two}},"geometry":${arcBorderGeom[a] || `{"type":"LineString","coordinates":[${arcText[a]}]}`}}`,
         );
         if (a % 2500 === 2499) await yieldFn();
       }

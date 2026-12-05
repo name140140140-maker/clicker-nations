@@ -686,6 +686,15 @@
       .cn-pass-track-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #3B82F6, var(--cn-accent)); transition: width 0.3s ease; }
 
       /* Battle pass summary + level list */
+      .cn-season-points {
+        display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-radius: 18px;
+        border: 1px solid rgba(251,191,36,0.45); background: linear-gradient(165deg, rgba(251,191,36,0.16), rgba(3,8,20,0.7));
+        box-shadow: 0 6px 20px rgba(0,0,0,0.3);
+      }
+      .cn-season-points-col { display: flex; flex-direction: column; min-width: 0; line-height: 1.1; }
+      .cn-season-points-label { font-size: 11px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(255,255,255,0.7); }
+      .cn-season-points-val { font-family: var(--cc-font); font-size: 26px; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; white-space: nowrap; }
+      .cn-season-points-hint { margin-left: auto; font-size: 11px; line-height: 1.25; text-align: right; color: rgba(255,255,255,0.55); max-width: 40%; }
       .cn-pass-summary {
         border-radius: 20px; padding: 14px 16px; border: 1px solid rgba(var(--cn-accent-rgb),0.4);
         background: linear-gradient(165deg, rgba(var(--cn-accent-rgb),0.12), rgba(3,8,20,0.7));
@@ -1416,6 +1425,11 @@
       .cn-dev-btn--primary { background: linear-gradient(135deg, var(--cn-accent), var(--cn-accent2)); color: #04101f; border-color: transparent; }
       .cn-onboard--map { max-width: 640px; }
       .cn-onboard--map .cn-tmap-viewport { height: min(46vh, 460px); min-height: 280px; }
+      /* Вибір області при створенні країни: карта на весь екран, поля й кнопка — нижня панель поверх неї */
+      .cn-onboard--full { position: fixed; inset: 0; z-index: 5; max-width: none; width: 100%; max-height: none; margin: 0; padding: 0; overflow: hidden; }
+      .cn-onboard--full .cn-tmap-viewport { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; border: 0; border-radius: 0; box-shadow: none; }
+      .cn-onboard--full .cn-step-bar { position: absolute; top: 0; left: 0; right: 0; z-index: 6; margin: 0; padding: calc(10px + env(safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px)) 14px 30px; background: linear-gradient(180deg, rgba(6,14,28,0.78), rgba(6,14,28,0)); }
+      .cn-onboard--full .cn-onboard-sheet { position: absolute; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); z-index: 6; display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 16px; background: rgba(6,14,28,0.92); border: 1px solid rgba(var(--cn-accent-rgb),0.35); box-shadow: 0 -8px 28px rgba(0,0,0,0.5); max-height: 60%; overflow-y: auto; }
       .cn-map-hint--onboard { margin-top: 0; margin-bottom: 10px; font-size: 13px; color: var(--cn-text-dim); }
       .cn-tmap-viewport {
         position: relative; width: 100%; height: min(58vh, 560px); min-height: 340px; border-radius: 22px; overflow: hidden;
@@ -1436,15 +1450,6 @@
       .cn-map-search-item b { font-size: 14px; }
       .cn-map-search-item small { font-size: 11px; color: rgba(255,255,255,0.6); }
       .cn-map-search-empty { padding: 12px; font-size: 13px; color: rgba(255,255,255,0.7); }
-      .cn-conflicts { margin: 12px 0 4px; border-radius: 14px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); overflow: hidden; }
-      .cn-conflicts-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 11px 14px; background: transparent; border: 0; color: #fff; font-size: 14px; font-weight: 700; cursor: pointer; text-align: left; }
-      .cn-conflicts-head > span { flex: 1; }
-      .cn-conflicts-count { min-width: 22px; padding: 1px 7px; text-align: center; border-radius: 999px; font-size: 12px; background: rgba(255,255,255,0.12); }
-      .cn-conflicts-count--on { background: #ef4444; }
-      .cn-conflicts-chev { transition: transform 0.2s; }
-      .cn-conflicts-chev--open { transform: rotate(90deg); }
-      .cn-conflicts-list { border-top: 1px solid rgba(255,255,255,0.08); max-height: 220px; overflow-y: auto; }
-      .cn-conflicts-empty { padding: 12px 14px; font-size: 13px; color: rgba(255,255,255,0.65); }
       .cn-conflict-row { display: flex; flex-direction: column; gap: 3px; width: 100%; padding: 10px 14px; background: transparent; border: 0; border-bottom: 1px solid rgba(255,255,255,0.06); color: #fff; text-align: left; cursor: pointer; }
       .cn-conflict-sides { display: flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 700; flex-wrap: wrap; }
       .cn-conflict-vs { color: #f87171; margin: 0 2px; }
@@ -1497,10 +1502,6 @@
       .cn-city-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; color: var(--cn-text-dim); }
       .cn-city-line b { color: var(--cn-text); }
       .cn-map-card-tag--soft { color: var(--cn-text-dim); background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.18); }
-      .cn-city-importance { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--cn-text-dim); margin-top: 4px; }
-      .cn-city-importance-bar { flex: 1; height: 8px; border-radius: 99px; background: rgba(255,255,255,0.1); overflow: hidden; }
-      .cn-city-importance-bar > span { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--cn-accent), var(--cn-accent-bright)); }
-      .cn-city-importance b { color: var(--cn-accent-bright); min-width: 38px; text-align: right; }
       .cn-city-attack { margin-top: 10px; padding: 12px; }
       .cn-map-viewport-wrap { position: relative; margin: 0 -10px; }
       /* Повноекранна карта у вкладці «Карта»: без рамок і відступів, інтерфейс — поверх карти */
@@ -1511,24 +1512,20 @@
       .cn-content--map .cn-map-top { left: 0; right: 0; top: 0; border-radius: 0; padding: calc(14px + env(safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px)) 66px 34px 18px; background: linear-gradient(180deg, rgba(6,14,28,0.72), rgba(6,14,28,0)); }
       .cn-content--map .maplibregl-ctrl-top-right { top: calc(10px + env(safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px)); }
       .cn-content--map .cn-map-viewport-wrap > .cn-map-card { left: 12px; right: 12px; bottom: 12px; }
-      .cn-map-bottom { position: absolute; left: 12px; right: 52px; bottom: 12px; z-index: 6; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
-      .cn-map-bottom > * { pointer-events: auto; }
-      .cn-map-bottom .cn-conflicts { margin: 0; display: flex; flex-direction: column-reverse; background: rgba(6,14,28,0.78); border: 1px solid rgba(var(--cn-accent-rgb),0.35); border-radius: 16px; box-shadow: 0 6px 20px rgba(0,0,0,0.4); }
-      .cn-map-bottom .cn-conflicts-list { border-top: 0; border-bottom: 1px solid rgba(255,255,255,0.08); max-height: 30vh; }
-      .cn-map-bottom-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-      .cn-map-bottom .cn-tmap-legend { margin: 0; gap: 4px 12px; padding: 7px 12px; border-radius: 999px; background: rgba(6,14,28,0.78); border: 1px solid rgba(var(--cn-accent-rgb),0.3); font-size: 11px; color: #E6F0FF; flex-wrap: nowrap; }
-      .cn-map-bottom .cn-tmap-legend-item { gap: 5px; white-space: nowrap; }
-      .cn-map-bottom .cn-tmap-legend-dot { width: 10px; height: 10px; border-radius: 3px; }
       /* Компактні плашки на карті: менше накладань, більше видно карту */
       .cn-content--map .cn-map-title { font-size: 14px; letter-spacing: 0.12em; text-shadow: 0 1px 6px rgba(0,0,0,0.85); }
       .cn-content--map .cn-map-sub { font-size: 10px; max-width: 72%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0.8; }
-      .cn-map-bottom { left: 8px; bottom: 8px; gap: 6px; }
-      .cn-map-bottom .cn-conflicts-head { padding: 7px 12px; font-size: 12.5px; }
-      .cn-map-bottom .cn-conflicts { border-radius: 12px; background: rgba(6,14,28,0.7); }
-      .cn-map-bottom .cn-tmap-legend { padding: 5px 9px; gap: 3px 8px; font-size: 10px; }
-      .cn-map-bottom .cn-tmap-legend-dot { width: 8px; height: 8px; }
-      .cn-map-mine-pill { padding: 6px 10px; font-size: 10.5px; }
-      .cn-map-mine-pill { display: inline-flex; align-items: center; gap: 5px; padding: 8px 12px; border-radius: 999px; font-size: 11.5px; font-weight: 700; color: var(--cn-accent-bright); background: rgba(6,14,28,0.78); border: 1px solid rgba(var(--cn-accent-rgb),0.5); cursor: pointer; white-space: nowrap; }
+      /* Підказка під заголовком «Карта» видна лише перші секунди, далі плавно зникає */
+      .cn-map-sub--fade { animation: cnMapHintFade 6s ease forwards; }
+      @keyframes cnMapHintFade { 0%, 55% { opacity: 0.85; max-height: 40px; } 100% { opacity: 0; max-height: 0; margin-top: 0; visibility: hidden; } }
+      @media (prefers-reduced-motion: reduce) { .cn-map-sub--fade { animation-duration: 0.01s; animation-delay: 6s; } }
+      /* Вибір цілі дрона: список «розгортається» послідовно */
+      .cn-dk-item { animation: cnDkIn .34s cubic-bezier(.2,.9,.3,1) both; cursor: pointer; }
+      .cn-dk-item:active { transform: scale(0.98); }
+      @keyframes cnDkIn { from { opacity: 0; transform: translateY(-10px) scaleY(.85); } to { opacity: 1; transform: none; } }
+      @media (prefers-reduced-motion: reduce) { .cn-dk-item { animation: none; } }
+      /* Карта у Штабі (вибір цілі) на весь екран, як у вкладці «Карта» */
+      .cn-hq.cn-hq--map { height: 100%; min-height: 0; gap: 0; }
       .cn-map-viewport {
         position: relative; width: 100%; aspect-ratio: 4 / 3; border-radius: 22px; max-height: 84vh;
         overflow: hidden; border: 1px solid rgba(var(--cn-accent-rgb),0.45);
@@ -1612,6 +1609,26 @@
         position: absolute; top: 10px; right: 10px; width: 26px; height: 26px; border-radius: 8px;
         background: rgba(255,255,255,0.06); border: none; color: var(--cn-text-dim); display: flex; align-items: center; justify-content: center; cursor: pointer;
       }
+      /* Антарктида: нейтральна територія — станція, факти й пінгвіни замість країнної картки */
+      .cn-aq-card { display: flex; flex-direction: column; gap: 10px; }
+      .cn-aq-head { display: flex; align-items: center; gap: 12px; padding-right: 30px; }
+      .cn-aq-ico { font-size: 34px; line-height: 1; filter: drop-shadow(0 0 12px rgba(160,220,255,0.55)); }
+      .cn-aq-wx { padding: 10px 12px; border-radius: 12px; background: linear-gradient(135deg, rgba(120,190,255,0.18), rgba(255,255,255,0.05)); border: 1px solid rgba(170,215,255,0.28); }
+      .cn-aq-wx-t { font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(255,255,255,0.65); }
+      .cn-aq-wx-row { display: flex; align-items: baseline; gap: 12px; margin-top: 2px; }
+      .cn-aq-wx-row b { font-size: 26px; font-weight: 800; color: #dff2ff; font-variant-numeric: tabular-nums; }
+      .cn-aq-wx-row span { font-size: 12.5px; color: rgba(255,255,255,0.75); }
+      .cn-aq-wx-sun { margin-top: 2px; font-size: 12px; color: rgba(255,255,255,0.8); }
+      .cn-aq-fact { padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,0.05); }
+      .cn-aq-fact-t { font-size: 11px; font-weight: 700; color: var(--cn-accent-bright); }
+      .cn-aq-fact-x { margin-top: 3px; font-size: 13px; line-height: 1.4; color: rgba(255,255,255,0.9); }
+      .cn-aq-link { margin-top: 6px; padding: 0; border: 0; background: transparent; color: var(--cn-accent-bright); font-size: 12px; font-weight: 700; cursor: pointer; }
+      .cn-aq-feed { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.06); color: #fff; text-align: left; cursor: pointer; transition: transform 0.12s; }
+      .cn-aq-feed:active { transform: scale(0.97); }
+      .cn-aq-feed-ico { font-size: 28px; line-height: 1; }
+      .cn-aq-feed-txt { flex: 1; font-size: 12.5px; line-height: 1.35; }
+      .cn-aq-feed-n { font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; }
+      .cn-aq-foot { font-size: 11px; color: rgba(255,255,255,0.55); }
       .cn-map-card-flag { font-size: 38px; filter: drop-shadow(0 0 12px rgba(var(--cn-accent-rgb),0.35)); }
       .cn-map-card-name { font-size: 16px; font-weight: 700; font-family: var(--cc-font); color: var(--cn-text); display: flex; align-items: center; gap: 8px; }
       .cn-map-card-tag { font-size: 10px; font-weight: 600; letter-spacing: 0.04em; color: #FBBF24; background: rgba(251,191,36,0.12); border: 1px solid rgba(251,191,36,0.35); padding: 2px 8px; border-radius: 999px; }

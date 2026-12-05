@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Users, Lock, Ban, Handshake, ShieldCheck, ArrowLeft } from "lucide-react";
 import { COUNTRY_MAP, Flag, cnSfx, fmtDuration } from "../app/shared.jsx";
+import { DISASTERS_ON } from "../features.js";
 
 
 
@@ -109,8 +110,11 @@ export function DiplomacyPanel({ me, dip, msg, onStartPick, onBreak, onOpenBorde
     { id: "pacts", label: "Договори", Icon: ShieldCheck, run: () => setSub("pacts") },
     { id: "ally", label: "Підписати союз", Icon: Handshake, run: () => onStartPick("ally") },
     { id: "pact", label: "Підписати пакт про ненапад", Icon: Ban, run: () => onStartPick("pact") },
-    { id: "border", label: "Закрити кордон (від епідемій)", Icon: Lock, run: () => onStartPick("border") },
-    { id: "borders", label: `Закриті кордони${myBorders.length ? " · " + myBorders.length : ""}`, Icon: ShieldCheck, run: () => setSub("borders") },
+    /* Закриття кордонів існує лише проти епідемій: поки вони вимкнені (src/features.js), пункти приховано */
+    ...(DISASTERS_ON ? [
+      { id: "border", label: "Закрити кордон (від епідемій)", Icon: Lock, run: () => onStartPick("border") },
+      { id: "borders", label: `Закриті кордони${myBorders.length ? " · " + myBorders.length : ""}`, Icon: ShieldCheck, run: () => setSub("borders") },
+    ] : []),
   ];
   return (
     <div className="cn-dip-menu">

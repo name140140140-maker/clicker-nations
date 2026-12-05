@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { Lock, Crown, Check, Gift, Coins, Award, Sparkles } from "lucide-react";
 import { PASS_REV, PASS_MAX_LEVEL, PASS_LEVEL_THRESHOLDS, currentPassLevel } from "../progressData";
 import { progressOp } from "../powerApi";
-import { FREE_PASS_REWARDS, PREMIUM_PASS_REWARDS, SEASON_DURATION_DAYS, buyPremiumPass, cnSfx, fmt, passClaimedList, t } from "../app/shared.jsx";
+import { FREE_PASS_REWARDS, GemIcon, PREMIUM_PASS_REWARDS, SEASON_DURATION_DAYS, buyPremiumPass, cnSfx, fmt, fmtCompact, passClaimedList, t } from "../app/shared.jsx";
 import { setTick, clearTick } from "../core/ticker.js";
 
 
@@ -205,6 +205,16 @@ export function SeasonScreen({ season, me, onSetPlayer, onRefresh }) {
           <div className="cn-season-title">СХОДЖЕННЯ НАЦІЙ</div>
           <div className="cn-season-sub">Світ чекає, щоб його підкорили.</div>
         </div>
+      </div>
+
+      {/* Баланс Points (раніше був у клікері): тут їх і отримують — за рівні проходу сезону */}
+      <div className="cn-season-points" data-tut="points" aria-label="Баланс Points">
+        <GemIcon size={30} className="cn-power-icon cn-power-icon--points" />
+        <div className="cn-season-points-col">
+          <span className="cn-season-points-label">Баланс Points</span>
+          <span className="cn-season-points-val" title={fmt(me.points || 0)}>{fmtCompact(me.points || 0)}</span>
+        </div>
+        <span className="cn-season-points-hint">Нагороди проходу сезону</span>
       </div>
 
       <div className="cn-pass-summary">

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { DRONE_MODELS } from "./droneModels.js";
+import { DRONE_KINDS, hitText, strikeReport } from "./droneStrike.js";
 export { DRONE_MODELS };
 
 /* Дрон-камікадзе: псевдо-3D політ над містом (чистий canvas, без залежностей).
@@ -37,15 +38,36 @@ function fogCol(rgb, k, dist) {
   return `rgb(${r},${g},${b})`;
 }
 
-function buildCity(seedStr, cityName) {
+/* Заголовки результату за тим, у що влучив дрон */
+const HIT_HEAD = {
+  target: "ДРОН ВЛУЧИВ У ЦІЛЬ",
+  building: "ДРОН ВЛУЧИВ У БУДІВЛЮ, АЛЕ НЕ В ЦІЛЬ",
+  tree: "ДРОН ВРІЗАВСЯ В ДЕРЕВО",
+  road: "ДРОН РОЗБИВСЯ НА ДОРОЗІ",
+  ground: "ДРОН НЕ ВЛУЧИВ У ЦІЛЬ",
+  none: "ДРОН НЕ ВЛУЧИВ У ЦІЛЬ",
+};
+
+/* Дорога чи ні: головний проспект і поперечні вулиці міської сітки (див. buildCity: cell = 26, zStart = 80) */
+function onRoad(x, z) {
+  if (Math.abs(x) < 13) return true;
+  if (z < 67) return false;
+  const mx = (((x + 143) % 26) + 26) % 26;
+  const mz = (((z - 67) % 26) + 26) % 26;
+  return mx < 5 || mx > 21 || mz < 5 || mz > 21;
+}
+
+function buildCity(seedStr, cityName, kind = "city") {
   const rnd = mulberry(hashSeed(seedStr));
   const items = [];
   const cell = 26;
   const zStart = 80;
   const zEnd = 690;
-  const tzRow = zStart + (12 + Math.floor(rnd() * 5)) * cell;
+  /* Локація цілі залежить від категорії: енергетика — промзона далеко на околиці, уряд і цивільна
+     інфраструктура — поруч із проспектом, але з відступом, щоб комплекс не наліз на дорогу */
+  const tzRow = zStart + (kind === "energy" ? 14 + Math.floor(rnd() * 4) : 12 + Math.floor(rnd() * 5)) * cell;
   const sideSign = rnd() < 0.5 ? -1 : 1;
-  const tx = sideSign * (1 + Math.floor(rnd() * 3)) * cell;
+  const tx = sideSign * (kind === "energy" ? 4 + Math.floor(rnd() * 2) : kind === "city" ? 1 + Math.floor(rnd() * 3) : 2 + Math.floor(rnd() * 2)) * cell;
   const pal = ["#8c9bb0", "#a39a8c", "#7f8fa3", "#b0a58f", "#6f7d92", "#9aa8b8", "#b8a890", "#a8b2a0", "#c2b49a", "#8e9ba8"];
   const carCols = ["#d64545", "#3b7fd6", "#e8e8e8", "#2d2f33", "#e0b73a", "#4aa86a", "#9aa0a8"];
   const wallCols = ["#f0e6d0", "#e8d8b8", "#d9e4ee", "#f2d9d0", "#e9e2c8", "#d8e8d0"];
@@ -85,11 +107,68 @@ function buildCity(seedStr, cityName) {
   };
 
   let target = null;
+  /* Особливі локації (не «місто»): комплекс із кількох споруд. Червоні (t: true) — ціль; решта — звичайні будівлі
+     комплексу (cat) із вогнем і колізіями, а дрібні деталі (deco) не зачіпаються. */
+  const buildCompound = (k, cx, cz) => {
+    const RED = "#e2452f";
+    const T = (x0, x1, z0, z1, h, extra) => box(x0, x1, z0, z1, h, RED, { t: true, win: false, cat: k, ...extra });
+    const B = (x0, x1, z0, z1, h, color, extra) => box(x0, x1, z0, z1, h, color, { win: false, cat: k, ...extra });
+    const flat = (x0, x1, z0, z1, color, h = 0.25, extra) => deco(x0, x1, z0, z1, h, color, { far: 260, ...extra });
+    const fence = (x0, x1, z0, z1, color) => {
+      deco(x0, x1, z0 - 0.2, z0 + 0.2, 1.6, color, { far: 140 }); deco(x0, x1, z1 - 0.2, z1 + 0.2, 1.6, color, { far: 140 });
+      deco(x0 - 0.2, x0 + 0.2, z0, z1, 1.6, color, { far: 140 }); deco(x1 - 0.2, x1 + 0.2, z0, z1, 1.6, color, { far: 140 });
+    };
+    if (k === "energy") {
+      flat(cx - 40, cx + 40, cz - 36, cz + 36, "#8a8f96");
+      target = T(cx - 14, cx + 14, cz - 8, cz + 8, 20); // турбінний зал
+      B(cx - 14, cx + 14, cz + 10, cz + 24, 28, "#9aa0a6"); // котельня
+      B(cx + 18, cx + 23, cz + 14, cz + 19, 74, "#c7c9cc"); // димар
+      deco(cx + 17.6, cx + 23.4, cz + 13.6, cz + 19.4, 74, "#d64545", { y0: 66, far: 380 }); // червона смуга димаря
+      B(cx - 36, cx - 20, cz - 14, cz + 2, 36, "#d5d9de"); // градирні
+      B(cx - 36, cx - 20, cz + 8, cz + 24, 36, "#d5d9de");
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) B(cx + 22 + i * 5.5, cx + 26 + i * 5.5, cz - 26 + j * 6, cz - 22 + j * 6, 4.5, "#6f7d8c"); // трансформатори
+      fence(cx + 19, cx + 42, cz - 30, cz - 16, "#4b5563");
+      const pz = [cz - 30, cz - 8, cz + 14, cz + 36];
+      pz.forEach((z, i) => { // опори ЛЕП із проводами
+        B(cx + 40, cx + 41.2, z, z + 1.2, 24, "#9aa0a6");
+        deco(cx + 36, cx + 45, z, z + 1.2, 23.4, "#9aa0a6", { y0: 22.2, far: 300 });
+        if (i < pz.length - 1) deco(cx + 36.2, cx + 36.6, z, pz[i + 1], 22.4, "#25282c", { y0: 22.1, far: 300 });
+      });
+    } else if (k === "gov") {
+      flat(cx - 42, cx + 42, cz - 38, cz + 38, "#cfc8b4");
+      target = T(cx - 18, cx + 18, cz - 10, cz + 10, 22); // головна будівля
+      T(cx - 7, cx + 7, cz - 7, cz + 7, 32, { y0: 22, ly: 1 }); // центральна вежа
+      box(cx - 36, cx - 20, cz - 9, cz + 9, 15, "#e8d8b8", { win: true, cat: k }); // крила
+      box(cx + 20, cx + 36, cz - 9, cz + 9, 15, "#e8d8b8", { win: true, cat: k });
+      for (let i = 0; i < 8; i++) deco(cx - 16 + i * 4.6, cx - 15 + i * 4.6, cz - 13, cz - 12, 12, "#f4efe2", { far: 200 }); // колонада
+      for (const sx of [-24, 24]) { // прапори
+        deco(cx + sx - 0.3, cx + sx + 0.3, cz - 22, cz - 21.4, 36, "#cfd2d6", { far: 300 });
+        deco(cx + sx + 0.3, cx + sx + 5, cz - 22, cz - 21.4, 36, sx < 0 ? "#2f6fd6" : "#f2c200", { y0: 31, far: 300 });
+      }
+      fence(cx - 40, cx + 40, cz - 36, cz + 36, "#4b5563");
+      B(cx - 4, cx + 4, cz - 37.5, cz - 33.5, 4, "#9aa0a6"); // охорона біля воріт
+    } else if (k === "civil") {
+      flat(cx - 40, cx + 40, cz - 36, cz + 36, "#9ea4aa");
+      target = T(cx - 20, cx + 20, cz - 9, cz + 9, 15); // вокзал
+      for (let i = 0; i < 3; i++) { // платформи й колії
+        deco(cx - 38, cx + 38, cz + 12 + i * 6, cz + 15 + i * 6, 0.9, "#b9bec4", { far: 260 });
+        deco(cx - 38, cx + 38, cz + 15.6 + i * 6, cz + 16.1 + i * 6, 0.45, "#3a3f45", { far: 220 });
+      }
+      deco(cx - 30, cx + 30, cz + 11, cz + 27, 6, "#6b7280", { y0: 5.3, far: 220 }); // навіси
+      B(cx + 28, cx + 31, cz - 18, cz - 15, 26, "#8a8f96"); // водонапірна вежа
+      B(cx + 24.5, cx + 34.5, cz - 21.5, cz - 11.5, 34, "#5a88c8", { y0: 26, ly: 1 });
+      box(cx - 38, cx - 24, cz - 34, cz - 12, 22, "#f4f4f4", { win: true, cat: k }); // лікарня
+      deco(cx - 32, cx - 30, cz - 27, cz - 19, 22.4, "#d62828", { y0: 22, ly: 2, far: 300 }); // хрест на даху
+      deco(cx - 35, cx - 27, cz - 24, cz - 22, 22.4, "#d62828", { y0: 22, ly: 2, far: 300 });
+    }
+  };
   const parks = [];
   for (let gz = zStart; gz < zEnd; gz += cell) {
     for (let gx = -130; gx <= 130; gx += cell) {
       if (gx === 0) continue; // головний проспект
       const isTarget = gz === tzRow && gx === tx;
+      // навколо особливої локації житлову забудову й парки прибираємо
+      if (kind !== "city" && !isTarget && Math.abs(gx - tx) <= cell && Math.abs(gz - tzRow) <= cell) continue;
       const centerBoost = 1 - Math.min(1, Math.abs(gx) / 140);
       if (!isTarget && rnd() < 0.13) {
         // парк: газон, дерева, лавка
@@ -102,7 +181,11 @@ function buildCity(seedStr, cityName) {
       const d = 11 + rnd() * 7;
       let h = 8 + rnd() * (16 + 36 * centerBoost);
       if (!isTarget && Math.abs(gz - tzRow) < 55 && Math.abs(gx - tx) < 55) h = Math.min(h, 24);
-      if (isTarget) { target = box(gx - 9, gx + 9, gz - 9, gz + 9, 40, "#e2452f", { t: true, win: false }); continue; }
+      if (isTarget) {
+        if (kind === "city") target = box(gx - 9, gx + 9, gz - 9, gz + 9, 40, "#e2452f", { t: true, win: false });
+        else buildCompound(kind, gx, gz);
+        continue;
+      }
       const col = pal[Math.floor(rnd() * pal.length)];
       const x0 = gx - w / 2, x1 = gx + w / 2, z0 = gz - d / 2, z1 = gz + d / 2;
       const b = box(x0, x1, z0, z1, h, col);
@@ -170,7 +253,8 @@ function buildCity(seedStr, cityName) {
   deco(14.4, 15.2, -66.2, -65.2, 4, "#6b5a48", { far: 300 });
   deco(28.8, 29.6, -66.2, -65.2, 4, "#6b5a48", { far: 300 });
   const boxes = items.filter((b) => b.type === "box" && !b.deco);
-  return { items, boxes, target, cell, zStart, zEnd, parks, lanes };
+  const trees = items.filter((i) => i.type === "tree");
+  return { items, boxes, target, trees, cell, zStart, zEnd, parks, lanes };
 }
 
 function shadeHex(hex, k) {
@@ -215,7 +299,8 @@ const PLANE_MODELS = {
   ],
 };
 
-export default function DroneGame({ city, targetName, model = "quad", onClose }) {
+export default function DroneGame({ city, targetName, model = "quad", kind = "city", onStrike, onClose }) {
+  const KIND = DRONE_KINDS[kind] || DRONE_KINDS.city;
   const MODEL = DRONE_MODELS[model] || DRONE_MODELS.quad;
   const wrapRef = useRef(null);
   const canvasRef = useRef(null);
@@ -223,6 +308,11 @@ export default function DroneGame({ city, targetName, model = "quad", onClose })
   const [banner, setBanner] = useState("");
   const [round, setRound] = useState(0);
   const [result, setResult] = useState(false);
+  const [hitClass, setHitClass] = useState("none"); // що зачепив дрон: target | building | tree | road | ground | none
+  const [report, setReport] = useState(null); // null | "pending" | { practice } | { error } | відповідь сервера про наслідки
+  const hitClassRef = useRef("none");
+  const reportedRef = useRef(false);
+  const practiceRef = useRef(false); // після першого (справжнього) удару повтори тренувальні: без наслідків для країни
   const [video, setVideo] = useState(null); // { blob, mime, ext }
   const [shareMsg, setShareMsg] = useState("");
   const phaseRef = useRef("brief");
@@ -252,8 +342,8 @@ export default function DroneGame({ city, targetName, model = "quad", onClose })
     window.addEventListener("resize", resize);
 
     const cityName = (city?.name || "МІСТО").toUpperCase();
-    const C = buildCity((city?.key || city?.name || "city") + ":" + seedRef.current, cityName);
-    const { items, boxes, target } = C;
+    const C = buildCity((city?.key || city?.name || "city") + ":" + seedRef.current + ":" + kind, cityName, kind);
+    const { items, boxes, target, trees } = C;
     const S = {
       p: { x: 0, y: 16, z: -120 }, yaw: 0, vel: { x: 0, y: 0, z: 0 }, lean: 0, leanF: 0,
       t: 0, parts: [], flash: 0, shake: 0, spin: 0,
@@ -534,8 +624,20 @@ export default function DroneGame({ city, targetName, model = "quad", onClose })
       for (const b of boxes) {
         if (x > b.x0 - m && x < b.x1 + m && z > b.z0 - m && z < b.z1 + m && y < b.h + m && y > (b.y0 || 0)) return b;
       }
+      // дерево: дрон може врізатися в крону, і нічого поганого не станеться
+      for (const tr of trees) {
+        if (y < tr.s * 6.5 && Math.abs(x - tr.cx) < 2 * tr.s + 0.6 && Math.abs(z - tr.cz) < 2 * tr.s + 0.6) return { ground: true, tree: true };
+      }
       return null;
     };
+    // у що саме влучив дрон: цю класифікацію бачить сервер, а він і вирішує, чи були жертви
+    const classify = (h) => {
+      if (!h) return "none";
+      if (h.tree) return "tree";
+      if (h.ground) return onRoad(S.p.x, S.p.z) ? "road" : "ground";
+      return h.t ? "target" : "building";
+    };
+    const hitBanner = (c) => HIT_HEAD[c] || HIT_HEAD.none;
 
     const sample = (fr, t) => {
       if (t <= fr[0].t) return fr[0];
@@ -585,6 +687,8 @@ export default function DroneGame({ city, targetName, model = "quad", onClose })
       S.exploded = true; S.expT = S.t; S.impactPos = { ...S.p }; S.flash = 1; S.shake = 1;
       S.hitBox = h.ground ? null : h;
       S.result = !!h.t;
+      S.hitClass = classify(h);
+      S.hitLabel = hitBanner(S.hitClass);
       if (!h.ground) h.burnt = 1;
       emitBurst(S.p, 90);
     };
@@ -776,7 +880,7 @@ export default function DroneGame({ city, targetName, model = "quad", onClose })
           const h = S.rt >= S.dur ? S.pendingHit : null;
           if (h) {
             explode(h);
-            setBanner(h.t ? "ДРОН ВЛУЧИВ У ЦІЛЬ" : "ДРОН НЕ ВЛУЧИВ У ЦІЛЬ");
+            setBanner(S.hitLabel);
           }
         }
         // камера стоїть на місці, лише плавно повертається слідом за дроном
@@ -786,8 +890,8 @@ export default function DroneGame({ city, targetName, model = "quad", onClose })
           S.flash = Math.max(0, S.flash - dtReal * 1.6); S.shake = Math.max(0, S.shake - dtReal * 1.2);
           if (ee > 1.4 && S.timeScale < 1) S.timeScale = Math.min(1, S.timeScale + dtReal * 1.2);
           burnTick(dt);
-          if (ee > 5.6 && !S.shown) { S.shown = true; setResult(S.result); setBanner(""); setPh("result"); }
-        } else if (S.timeoutEnd && S.t - S.expT > 2 && !S.shown) { S.shown = true; setResult(false); setBanner(""); setPh("result"); }
+          if (ee > 5.6 && !S.shown) { S.shown = true; hitClassRef.current = S.hitClass || "none"; setHitClass(hitClassRef.current); setResult(S.result); setBanner(""); setPh("result"); }
+        } else if (S.timeoutEnd && S.t - S.expT > 2 && !S.shown) { S.shown = true; hitClassRef.current = "none"; setHitClass("none"); setResult(false); setBanner(""); setPh("result"); }
       }
 
       // частинки
@@ -953,7 +1057,7 @@ export default function DroneGame({ city, targetName, model = "quad", onClose })
         if (R.ended) {
           ctx.font = "900 26px sans-serif"; ctx.textAlign = "center";
           ctx.fillStyle = S.result ? "#ffb347" : "#ff6a5c"; ctx.strokeStyle = "rgba(0,0,0,0.7)"; ctx.lineWidth = 5;
-          const txt = S.result ? "ДРОН ВЛУЧИВ У ЦІЛЬ" : "ДРОН НЕ ВЛУЧИВ У ЦІЛЬ";
+          const txt = S.hitLabel || (S.result ? "ДРОН ВЛУЧИВ У ЦІЛЬ" : "ДРОН НЕ ВЛУЧИВ У ЦІЛЬ");
           ctx.strokeText(txt, Wd / 2, 96); ctx.fillText(txt, Wd / 2, 96);
         }
       }
@@ -1021,14 +1125,25 @@ export default function DroneGame({ city, targetName, model = "quad", onClose })
   const btn2 = { ...btn, background: "linear-gradient(180deg,#667,#445)", boxShadow: "0 4px 0 #223" };
   const btnG = { ...btn, background: "linear-gradient(180deg,#3fc25a,#1f9a3c)", boxShadow: "0 4px 0 #136b28" };
 
+  /* Результат справжнього удару відправляємо на сервер один раз: він кидає кубики й повертає наслідки */
+  useEffect(() => {
+    if (phase !== "result" || reportedRef.current) return;
+    reportedRef.current = true;
+    if (!onStrike || practiceRef.current) { setReport({ practice: true }); return; }
+    setReport("pending");
+    Promise.resolve(onStrike(hitClassRef.current))
+      .then((r) => setReport(r && r.ok ? r : { error: (r && (r.reason || r.error)) || "Не вдалося зарахувати удар" }))
+      .catch(() => setReport({ error: "Немає зв'язку із сервером: удар не зараховано" }));
+  }, [phase]); // eslint-disable-line react-hooks/exhaustive-deps
   const retry = () => {
     autoRef.current = true;
-    setBanner(""); setResult(false); setVideo(null); setShareMsg("");
+    practiceRef.current = true; reportedRef.current = false; hitClassRef.current = "none";
+    setBanner(""); setResult(false); setHitClass("none"); setReport(null); setVideo(null); setShareMsg("");
     setPh("play"); setRound((r) => r + 1);
   };
   const startReplay = () => { setShareMsg(""); setVideo(null); setPh("replay"); if (stateRef.current) stateRef.current.startReplay(); };
   const GAME_TAG = "@worldclicker_bot";
-  const shareText = `🚁 Мій удар дроном по місту ${city?.name || ""}${targetName ? " (" + targetName + ")" : ""} у World Clicker! ${result ? "🎯 Влучив у ціль — місто у вогні 🔥" : "💥 Не влучив у ціль, але було видовищно!"}\nГрай у ${GAME_TAG}`;
+  const shareText = `🚁 Мій удар дроном по місту ${city?.name || ""}${targetName ? " (" + targetName + ", " + KIND.name.toLowerCase() + ")" : ""} у World Clicker! ${result ? "🎯 Влучив у ціль — місто у вогні 🔥" : "💥 Не влучив у ціль, але було видовищно!"}\nГрай у ${GAME_TAG}`;
   const SB_URL = "https://zrpwgavfploiaqrqpcvv.supabase.co";
   const SB_KEY = "sb_publishable_Kp13ZD0NtWypUYegahB35g_X2nOWmzn";
   const apiPost = async (payload) => {
@@ -1135,6 +1250,7 @@ export default function DroneGame({ city, targetName, model = "quad", onClose })
           <div style={{ fontSize: 13, letterSpacing: 2, color: "#ffb3a8" }}>УДАР ДРОНОМ</div>
           <div style={{ fontSize: 28, fontWeight: 900, margin: "6px 0" }}>{city?.name}</div>
           {targetName && <div style={{ fontSize: 14, opacity: 0.85 }}>{targetName}</div>}
+          <div style={{ marginTop: 10, padding: "6px 14px", borderRadius: 999, background: "rgba(255,255,255,.14)", fontSize: 14, fontWeight: 800 }}>{KIND.icon} {KIND.name}: {KIND.place}</div>
           <div style={{ fontSize: 14, margin: "14px 0 18px", maxWidth: 330, lineHeight: 1.5 }}>
             Ліва половина екрана — рух (вперед, назад, вбік). Права — поворот і висота. Знайди <b style={{ color: "#ff6a5c" }}>червону ціль</b> із червоним променем і влуч у неї.
           </div>
@@ -1148,10 +1264,13 @@ export default function DroneGame({ city, targetName, model = "quad", onClose })
       )}
       {phase === "result" && (
         <div style={panel}>
-          <div style={{ fontSize: 26, fontWeight: 900, color: result ? "#ffb347" : "#ff6a5c", textShadow: "0 2px 8px rgba(0,0,0,.8)" }}>{result ? "🎯 ДРОН ВЛУЧИВ У ЦІЛЬ" : "💥 ДРОН НЕ ВЛУЧИВ У ЦІЛЬ"}</div>
-          <div style={{ fontSize: 14, opacity: 0.9 }}>{result ? `Місто ${city?.name || ""} у вогні` : "Спробуй ще раз — цілься в червону будівлю"}</div>
+          <div style={{ fontSize: 24, fontWeight: 900, color: result ? "#ffb347" : "#ff6a5c", textShadow: "0 2px 8px rgba(0,0,0,.8)" }}>{result ? "🎯 " : "💥 "}{HIT_HEAD[hitClass] || HIT_HEAD.none}</div>
+          <div style={{ fontSize: 14, opacity: 0.9 }}>{hitText(hitClass)} · {KIND.icon} {KIND.name}, {city?.name || ""}</div>
+          <div style={{ fontSize: 15, fontWeight: 800, minHeight: 20, color: report && report.outcome === "dead" ? "#ff8a80" : report && report.error ? "#ff6a5c" : "#fff" }}>
+            {report === "pending" ? "Рахуємо наслідки…" : report && report.practice ? "Тренувальний політ: наслідків для країни немає" : report && report.error ? report.error : report ? strikeReport(report) : ""}
+          </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 10, justifyContent: "center", marginTop: 4 }}>
-            <button type="button" style={btn} onClick={retry}>Атакувати ще раз</button>
+            <button type="button" style={btn} onClick={retry}>Тренувальний політ</button>
             <button type="button" style={btnG} onClick={startReplay}>🎬 Повтор і поділитися</button>
             <button type="button" style={btn} onClick={downloadFromResult} disabled={sharing}>⬇ Завантажити відео</button>
             <button type="button" style={btn2} onClick={() => finish(result)}>В меню</button>

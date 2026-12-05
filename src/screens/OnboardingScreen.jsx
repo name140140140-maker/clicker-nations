@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import { Users, Map as MapIcon, Search, Shield, ArrowLeft, ChevronRight } from "lucide-react";
 import TerritoryMap from "../TerritoryMap";
 import { validateCountryName, NAME_MIN, NAME_MAX } from "../nations";
-import { COUNTRY_MAP, DEAD_COUNTRIES, Flag, GameLogo, MapLegend, cnSfx, getTelegramDisplayName, t } from "../app/shared.jsx";
+import { COUNTRY_MAP, DEAD_COUNTRIES, Flag, GameLogo, cnSfx, getTelegramDisplayName, t } from "../app/shared.jsx";
 
 
 
@@ -187,46 +187,48 @@ export function OnboardingScreen({ onFinish, lang = "uk", nations, onReloadNatio
 
   /* ---------- Крок 2б: створення своєї країни — вибір вільної області ---------- */
   return (
-    <div className="cn-onboard cn-onboard--map">
+    <div className="cn-onboard cn-onboard--map cn-onboard--full">
+      {/* Карта на весь екран, як у розділі «Карта»: інтерфейс лежить поверх неї */}
+      <div className="cn-tmap-viewport">
+        <TerritoryMap mode="pick" owners={owners} countries={countries} selectedRid={region?.rid} onSelectRegion={handleSelectRegion} />
+        {toast && <div className="cn-tmap-toast">{toast}</div>}
+      </div>
+
       <div className="cn-step-bar">
         <button type="button" className="cn-back-btn" onClick={goBack} aria-label={t(lang, "nn_back")}>
           <ArrowLeft size={20} />
         </button>
         <div className="cn-step-title">{t(lang, "nn_create_title")}</div>
       </div>
-      <div className="cn-create-panel">
-        <label className="cn-label">{t(lang, "nn_country_name_label")}</label>
-        <input
-          className="cn-input"
-          maxLength={NAME_MAX}
-          placeholder={t(lang, "nn_country_name_ph")}
-          value={countryName}
-          onChange={(e) => setCountryName(e.target.value)}
-        />
-        {(nameError || error) && <div className="cn-onboard-blocked-msg">{nameError || error}</div>}
+
+      <div className="cn-onboard-sheet">
+        <div className="cn-create-panel">
+          <label className="cn-label">{t(lang, "nn_country_name_label")}</label>
+          <input
+            className="cn-input"
+            maxLength={NAME_MAX}
+            placeholder={t(lang, "nn_country_name_ph")}
+            value={countryName}
+            onChange={(e) => setCountryName(e.target.value)}
+          />
+          {(nameError || error) && <div className="cn-onboard-blocked-msg">{nameError || error}</div>}
+        </div>
+
+        <div className="cn-create-region" style={{ marginTop: 0, marginBottom: 0 }}>
+          <MapIcon size={15} />
+          {region ? (
+            <span>{t(lang, "nn_region_selected")}: <b>{region.name}</b></span>
+          ) : (
+            <span className="cn-create-region-empty">{t(lang, "nn_create_hint")}</span>
+          )}
+        </div>
+
+        <button className="cn-primary-btn" disabled={!canCreate} onClick={createCountryNow}>
+          <span className="cn-primary-btn-emoji">🏁</span>
+          <span className="cn-primary-btn-label">{submitting ? t(lang, "onboard_creating_btn") : t(lang, "nn_confirm_btn")}</span>
+          <ChevronRight size={20} className="cn-primary-btn-chevron" />
+        </button>
       </div>
-
-      <div className="cn-create-region" style={{ marginTop: 12, marginBottom: 10 }}>
-        <MapIcon size={15} />
-        {region ? (
-          <span>{t(lang, "nn_region_selected")}: <b>{region.name}</b></span>
-        ) : (
-          <span className="cn-create-region-empty">{t(lang, "nn_create_hint")}</span>
-        )}
-      </div>
-
-      <div className="cn-tmap-viewport">
-        <TerritoryMap mode="pick" owners={owners} countries={countries} selectedRid={region?.rid} onSelectRegion={handleSelectRegion} />
-        {toast && <div className="cn-tmap-toast">{toast}</div>}
-      </div>
-
-      <MapLegend lang={lang} />
-
-      <button className="cn-primary-btn" disabled={!canCreate} onClick={createCountryNow} style={{ marginTop: 4 }}>
-        <span className="cn-primary-btn-emoji">🏁</span>
-        <span className="cn-primary-btn-label">{submitting ? t(lang, "onboard_creating_btn") : t(lang, "nn_confirm_btn")}</span>
-        <ChevronRight size={20} className="cn-primary-btn-chevron" />
-      </button>
     </div>
   );
 }

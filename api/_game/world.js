@@ -8,6 +8,9 @@ import { adminIds, rateLimit, clientIp, fail } from "../_security.js";
 import { sbGet, getJson, sbList, sbInsert, sbUpsert, sbDelete, parse, casJson, addNews, addMail, loadPlayers, leaderOf } from "./kv.js";
 import { mapData } from "./mapdata.js";
 import { COUNTRY_COLORS } from "../../src/progressData.js";
+import { DISASTERS_ON } from "../../src/features.js";
+import { randomInt } from "node:crypto";
+import { DRONE_KINDS, DRONE_HITS, DRONE_COST, DRONE_COOLDOWN_MS, DRONE_TICKET_MIN_MS, DRONE_TICKET_MAX_MS, rollStrike, strikeReport, addStrikeToTotals } from "../../src/droneStrike.js";
 import { mutatePwr, adjustPower, getRecord } from "./pwrStore.js";
 
 export const WAR_PREP_MS = 10 * 60 * 1000;
@@ -17,8 +20,19 @@ const WAR_COOLDOWN_MS = 4 * 60 * 60 * 1000;
 const TRUCE_MS = 4 * 60 * 60 * 1000;
 const CITY_DEF_THRESHOLDS = [10000, 12000, 15000, 20000, 25000, 30000];
 const UPG_MAX_LEVEL = 5;
-const COSTS = { war_declare: 5000, free_capture: 5000, city_def: 5000 };
+const COSTS = { war_declare: 5000, free_capture: 5000, city_def: 5000, drone: DRONE_COST };
 const FREE_CAPTURE_CD_MS = 10 * 60 * 1000;
+/* Удар дроном: службові ключі лежать під уже закритими RLS-префіксами (supabase/hardening.sql), клієнт їх лише читає.
+   Скидаються разом з іншими воєнними ключами при скиданні сезону (admin-season-reset.js):
+     capcd:drone:<гравець>        — до якого часу дрон «перезаряджається»
+     warcd:drone:<гравець>        — квиток поточного удару { id, def, ck, kind, ts }
+     warend:drone:<квиток>        — квиток уже використано (унікальний запис не дає зарахувати удар двічі)
+     warend:dronedead:<країна>    — підсумок жертв країни { d, i, n, day, dd } */
+const droneCdKey = (pid) => "capcd:drone:" + pid;
+const droneTicketKey = (pid) => "warcd:drone:" + pid;
+const droneUsedKey = (id) => "warend:drone:" + id;
+const droneDeadKey = (cc) => "warend:dronedead:" + cc;
+const secureRand = () => randomInt(0, 1_000_000_000) / 1_000_000_000;
 const MAX_CLOSED_BORDERS = 5;
 const REAL_ID = /^[A-Z]{2}$/;
 const DAY = 24 * 3600 * 1000;
@@ -258,6 +272,68 @@ export default async function handler(req, res) {
       return ok({ power: pay.st.p });
     }
 
+    /* ===== Удар дроном =====
+       drone-start: лише лідер; перевіряє ціль і союзи, бере плату й ставить паузу, видає одноразовий квиток.
+       drone-result: клієнт повідомляє лише, у що влучив дрон; кількість жертв кидає сервер (crypto), по квитку один раз. */
+    if (op === "drone-start") {
+      if (needLeader()) return;
+      const defender = String(b.defender || "");
+      const kind = String(b.kind || "");
+      if (!DRONE_KINDS[kind]) return fail(res, 400, "Невідомий тип цілі");
+      const o = await loadOwners();
+      if (!o) return fail(res, 500, "Дані карти недоступні");
+      const city = o.md.cities.get(String(b.cityKey || ""));
+      if (!city || !REAL_ID.test(defender) || !o.md.countries.has(defender)) return fail(res, 400, "Країну чи місто не знайдено");
+      if (defender === C) return fail(res, 400, "Не можна бити по власній країні");
+      if (cityOwner(o, city) !== defender) return fail(res, 400, "Це місто вже не належить цій країні");
+      const blocked = attackBlock(await loadDip(), C, defender, false);
+      if (blocked) return fail(res, 400, blocked);
+      const cd = Number(await sbGet(droneCdKey(pid))) || 0;
+      if (cd > Date.now()) return fail(res, 400, `Дрон перезаряджається: ще ${Math.ceil((cd - Date.now()) / 60000)} хв`);
+      const pay = await spend(pid, COSTS.drone, me);
+      if (!pay.ok) return fail(res, 400, pay.error);
+      const now = Date.now();
+      const id = rid8() + Math.random().toString(36).slice(2, 8);
+      await sbUpsert(droneCdKey(pid), String(now + DRONE_COOLDOWN_MS));
+      await sbUpsert(droneTicketKey(pid), JSON.stringify({ id, def: defender, ck: city.key, kind, ts: now }));
+      return ok({ power: pay.st.p, ticket: id, cooldownUntil: now + DRONE_COOLDOWN_MS });
+    }
+    if (op === "drone-result") {
+      if (needLeader()) return;
+      const t = parse(await sbGet(droneTicketKey(pid)));
+      const id = String(b.ticket || "");
+      if (!t || !id || t.id !== id) return fail(res, 400, "Квиток удару не знайдено");
+      const age = Date.now() - (Number(t.ts) || 0);
+      if (age > DRONE_TICKET_MAX_MS) return fail(res, 400, "Квиток удару прострочено");
+      if (age < DRONE_TICKET_MIN_MS) return fail(res, 400, "Занадто швидко: політ ще не міг завершитись");
+      if ((await sbInsert(droneUsedKey(id), String(Date.now()))) !== "ok") return fail(res, 409, "Результат цього удару вже враховано");
+      const hit = DRONE_HITS.includes(String(b.hit)) ? String(b.hit) : "none";
+      const roll = rollStrike(t.kind, hit, secureRand);
+      let applied = roll.dead;
+      if (roll.dead > 0 || roll.injured > 0) {
+        await casJson(droneDeadKey(t.def), (cur) => { const r = addStrikeToTotals(cur, Date.now(), roll); applied = r.applied; return r.next; });
+      }
+      const result = { ...roll, dead: applied };
+      if (hit === "target" || hit === "building") {
+        const o = await loadOwners();
+        const city = o?.md.cities.get(t.ck);
+        const place = city ? (city.u || city.n) : "";
+        await addNews(`🚁 Удар дрона: ${DRONE_KINDS[t.kind].name.toLowerCase()}${place ? ", " + place : ""} (${cn(t.def)}). ${strikeReport(result)}.`);
+      }
+      return ok({ hit, outcome: result.outcome, dead: result.dead, injured: result.injured, country: t.def });
+    }
+    /* Загиблі від ударів дронів за сезон: { країна: кількість } — клієнт віднімає їх від населення (src/population.js) */
+    if (op === "pop-deaths") {
+      const rows = (await sbList("warend:dronedead:")) || [];
+      const deaths = {};
+      for (const r of rows) {
+        const v = parse(r.value);
+        const cc = r.key.slice("warend:dronedead:".length);
+        if (v && REAL_ID.test(cc) && Number(v.d) > 0) deaths[cc] = Math.floor(Number(v.d));
+      }
+      return ok({ deaths });
+    }
+
     /* ===== Оборона міста ===== */
     if (op === "citydef") {
       const key = String(b.cityKey || "");
@@ -445,6 +521,7 @@ export default async function handler(req, res) {
       const prev = dip.borders.find((x) => pairId(x.a, x.b) === id);
       const open = prev && prev.hist.length > 0 && !prev.hist[prev.hist.length - 1][1];
       if (op === "border-close") {
+        if (!DISASTERS_ON) return fail(res, 403, "Закриття кордонів тимчасово вимкнено");
         if (dip.borders.filter((x) => x.by === C && x.hist.length && !x.hist[x.hist.length - 1][1]).length >= MAX_CLOSED_BORDERS) return fail(res, 400, `Не більше ${MAX_CLOSED_BORDERS} закритих кордонів одночасно`);
         if (open) return fail(res, 400, "Кордон із цією країною вже закрито");
         const hist = [...(prev?.hist || []), [Date.now(), 0]].slice(-12);
