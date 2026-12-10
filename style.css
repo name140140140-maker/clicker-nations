@@ -1,0 +1,29 @@
+:root{--bg:#fff3d6;--card:#fffaf0;--ink:#241a14;--muted:#7a6a5c;--red:#d9302c;--line:#241a14;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#1c1530;--card:#2a2045;--ink:#fff3d6;--muted:#b3a6cf;--red:#ff5a4f;--line:#fff3d6}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:env(safe-area-inset-bottom,0)}
+.tent{height:calc(18px + env(safe-area-inset-top,0));background:repeating-linear-gradient(90deg,var(--red) 0 28px,var(--card) 28px 56px);border-bottom:3px solid var(--line)}
+main{max-width:520px;margin:0 auto;padding:18px 16px 32px}
+h1,h2{font:600 28px/1.1 "Unbounded",system-ui,sans-serif;margin:0 0 6px}
+h2{font-size:21px}
+.sub{color:var(--muted);margin:0 0 18px}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.card,.opt,.btn,.ghost{display:block;width:100%;text-align:left;border:3px solid var(--line);border-radius:14px;background:var(--card);padding:14px;margin:0 0 12px;box-shadow:4px 4px 0 var(--line)}
+.card:active,.opt:active,.btn:active{transform:translate(3px,3px);box-shadow:1px 1px 0 var(--line)}
+.card b{display:block;font:600 17px "Unbounded",system-ui,sans-serif}
+.card span{color:var(--muted);font-size:14px}
+.card i{float:right;font-style:normal;font-size:13px;color:var(--muted)}
+.btn{background:var(--red);color:#fff;text-align:center;font-weight:700}
+.ghost{box-shadow:none;text-align:center;background:transparent}
+.opt.ok{background:#3aa655;color:#fff}.opt.bad{background:var(--red);color:#fff}
+.bar{display:flex;justify-content:space-between;color:var(--muted);margin-bottom:12px;font-variant-numeric:tabular-nums}
+.say{font-size:56px;text-align:center;padding:10px;margin:0 0 12px}
+.stmt{font-size:20px;font-weight:700;margin:6px 0 18px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#arena{position:relative;height:55vh;min-height:280px;border:3px solid var(--line);border-radius:14px;background:var(--card);overflow:hidden;touch-action:manipulation}
+#hen{position:absolute;font-size:56px;line-height:1;border:0;background:none;padding:6px}
+input[type=text]{width:100%;padding:12px;border:3px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;margin:0 0 12px}
+ol{margin:8px 0 14px;padding-left:24px}
+li{margin:2px 0}
+.big{font:600 44px "Unbounded",system-ui,sans-serif;text-align:center;margin:6px 0 14px}
