@@ -1,0 +1,60 @@
+/* ====== Шрифти (лежать у public/fonts, без зовнішніх CDN) ====== */
+@font-face { font-family: "Pixel Lands"; src: url("/fonts/pixel-lands.woff") format("woff"); font-display: block; }
+@font-face { font-family: "Fira Sans"; font-weight: 400; src: url("/fonts/fira-sans-regular.woff") format("woff"); font-display: swap; }
+@font-face { font-family: "Fira Sans"; font-weight: 500; src: url("/fonts/fira-sans-medium.woff") format("woff"); font-display: swap; }
+@font-face { font-family: "Fira Sans"; font-weight: 700; src: url("/fonts/fira-sans-bold.woff") format("woff"); font-display: swap; }
+
+/* ====== Дизайн-токени ====== */
+:root {
+  /* Палітра бренду: яскраві «пісочні» кольори. Для кожного — світлий (hi) і темний (lo) відтінки для піксельного об'єму */
+  --sun: #ffcf33;   --sun-hi: #fff0a0;   --sun-lo: #e6a800;
+  --grass: #5ccf4e; --grass-hi: #a8f59a; --grass-lo: #2f9a3b;
+  --coral: #ff4d6a; --coral-hi: #ff9bab; --coral-lo: #c9264a;
+  --sky: #3fb4ff;   --sky-hi: #96dbff;   --sky-lo: #1f82cf;
+  --grape: #9b5cff; --grape-hi: #c9a6ff; --grape-lo: #6a34c9;
+  --night: #241a4a;
+
+  /* Відступи (кратні базовому «пікселю» 4px) */
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px;
+  /* Піксельні кути не радіусом, а вирізом через box-shadow; розмір одного «пікселя» рамки */
+  --edge: 4px;
+  --edge-sm: 2px;
+
+  /* Типографіка: піксельний шрифт — для заголовків (розміри кратні 10), Fira Sans — для тексту */
+  --font-pixel: "Pixel Lands", "Courier New", monospace;
+  --font-text: "Fira Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --pix-s: 20px; --pix-m: 30px; --pix-l: 40px; --pix-xl: 50px;
+  --fs-xs: 12px; --fs-s: 14px; --fs-m: 16px; --fs-l: 18px;
+
+  /* Рух: короткий і дешевий (лише transform/opacity) */
+  --t-fast: 90ms; --t-mid: 180ms;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* Безпечні зони: системні + Telegram (виставляє src/tg/telegram.js) */
+  --sa-top: max(env(safe-area-inset-top, 0px), var(--tg-sa-top, 0px));
+  --sa-bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-sa-bottom, 0px));
+  --sa-left: max(env(safe-area-inset-left, 0px), var(--tg-sa-left, 0px));
+  --sa-right: max(env(safe-area-inset-right, 0px), var(--tg-sa-right, 0px));
+}
+
+/* Світла тема. Поверхні й текст беруть кольори Telegram (themeParams), решта — фірмова палітра */
+:root[data-theme="light"] {
+  --sky-a: #7fd0ff; --sky-b: #d4f2ff; --ground: #ffe9a8;
+  --surface: var(--tgp-bg_color, #fffaf0);
+  --surface-2: var(--tgp-secondary_bg_color, #f3ead2);
+  --ink: var(--tgp-text_color, #241a4a);
+  --ink-soft: var(--tgp-hint_color, #6b6592);
+  --line: #241a4a;
+  --shade: rgba(36, 26, 74, 0.14);
+  --hud-bg: rgba(27, 18, 66, 0.78);
+}
+:root[data-theme="dark"] {
+  --sky-a: #1a1442; --sky-b: #3a2a82; --ground: #2a2160;
+  --surface: var(--tgp-bg_color, #2a2160);
+  --surface-2: var(--tgp-secondary_bg_color, #1f1850);
+  --ink: var(--tgp-text_color, #fff1cf);
+  --ink-soft: var(--tgp-hint_color, #b7abe8);
+  --line: #0b0720;
+  --shade: rgba(0, 0, 0, 0.28);
+  --hud-bg: rgba(12, 8, 34, 0.82);
+}

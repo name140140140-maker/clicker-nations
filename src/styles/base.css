@@ -1,0 +1,36 @@
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; padding: 0; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  font: 400 var(--fs-m) / 1.4 var(--font-text);
+  color: var(--ink);
+  background: var(--sky-a);
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none; -webkit-user-select: none;
+}
+button, input { font: inherit; color: inherit; }
+button { -webkit-appearance: none; appearance: none; }
+:focus-visible { outline: 3px solid var(--sun); outline-offset: 3px; }
+h1, h2, h3, p { margin: 0; }
+svg { display: block; }
+.pix { font-family: var(--font-pixel); font-weight: 400; text-transform: uppercase; letter-spacing: 0; line-height: 1.15; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.soft { color: var(--ink-soft); }
+.num { font-variant-numeric: tabular-nums; }
+
+/* Застосунок займає весь видимий екран Telegram */
+#root { height: var(--tg-viewport-stable-height, 100dvh); }
+.app { position: relative; height: 100%; overflow: hidden; }
+
+/* Стартовий індикатор до завантаження React */
+.boot { height: 100%; display: grid; place-items: center; background: linear-gradient(#7fd0ff, #d4f2ff); }
+.boot__bar { width: 160px; height: 16px; background: #241a4a; padding: 4px; box-shadow: 0 0 0 4px #fff; }
+.boot__bar i { display: block; height: 100%; width: 40%; background: #ffcf33; animation: bootbar 1s steps(8) infinite; }
+@keyframes bootbar { from { transform: translateX(0); } to { transform: translateX(150%); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
+}

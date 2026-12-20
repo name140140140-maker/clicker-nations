@@ -1,1 +1,22 @@
-{ "name": "balahan", "private": true, "version": "2.0.0", "description": "Балаган: гра-квест у Telegram Mini App" }
+{
+  "name": "pixel-lands",
+  "private": true,
+  "version": "2.0.0",
+  "description": "Pixel Lands — піксельна гра про захоплення територій (Telegram Mini App)",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.1",
+    "vite": "^5.4.0"
+  }
+}

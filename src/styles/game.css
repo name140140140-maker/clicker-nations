@@ -1,0 +1,88 @@
+/* ====== Екран гри: карта на всю область + HUD поверх ====== */
+.game { position: absolute; inset: 0; background: #1c6fb8; touch-action: none; overflow: hidden; }
+.game canvas.map { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+.game.attack canvas.map { cursor: crosshair; }
+
+/* ---- Верхній HUD ---- */
+.hud { position: absolute; left: 0; right: 0; top: 0; padding: calc(var(--sa-top) + 8px) calc(var(--sa-right) + 8px) 0 calc(var(--sa-left) + 8px); display: flex; flex-direction: column; gap: 4px; pointer-events: none; z-index: 5; }
+.hud > * { pointer-events: auto; }
+.hud__row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.hud-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: var(--edge-sm); padding: 0 12px; color: #fff; background: var(--hud-bg);
+  font: 700 var(--fs-m) / 1 var(--font-text); font-variant-numeric: tabular-nums;
+  box-shadow: 0 calc(var(--edge-sm) * -1) 0 0 rgba(255, 255, 255, 0.9), 0 var(--edge-sm) 0 0 rgba(255, 255, 255, 0.9), calc(var(--edge-sm) * -1) 0 0 0 rgba(255, 255, 255, 0.9), var(--edge-sm) 0 0 0 rgba(255, 255, 255, 0.9); }
+.hud-chip small { font-weight: 500; font-size: var(--fs-xs); opacity: 0.75; }
+.hud-chip--time { font: 400 var(--pix-s) / 1 var(--font-pixel); }
+.hud-chip--time.warn { color: var(--coral); animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0.45; } }
+.hud-btn { width: 48px; height: 48px; margin: var(--edge-sm); padding: 0; display: grid; place-items: center; color: #fff; background: var(--hud-bg); border: 0; cursor: pointer; touch-action: manipulation;
+  box-shadow: 0 calc(var(--edge-sm) * -1) 0 0 rgba(255, 255, 255, 0.9), 0 var(--edge-sm) 0 0 rgba(255, 255, 255, 0.9), calc(var(--edge-sm) * -1) 0 0 0 rgba(255, 255, 255, 0.9), var(--edge-sm) 0 0 0 rgba(255, 255, 255, 0.9); }
+.hud-btn:active { transform: translateY(2px); }
+.hud-btn[aria-pressed="true"] { background: var(--sun); color: var(--night); }
+
+/* Таблиця гравців (коротка гра) */
+.scores { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; padding: 2px; }
+.scores::-webkit-scrollbar { display: none; }
+.score { flex: none; display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 8px; color: #fff; background: var(--hud-bg); font: 500 var(--fs-xs) / 1 var(--font-text); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35); }
+.score.me { box-shadow: 0 0 0 2px var(--sun); }
+.score i { width: 12px; height: 12px; background: var(--c); box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.5); flex: none; }
+.score b { font-variant-numeric: tabular-nums; }
+.score.dead { opacity: 0.45; text-decoration: line-through; }
+
+/* ---- Мінікарта ---- */
+.minimap { position: absolute; right: calc(var(--sa-right) + 10px); top: calc(var(--sa-top) + 112px); width: 124px; z-index: 4; background: #123e69; padding: 2px;
+  box-shadow: 0 0 0 var(--edge-sm) #fff, 0 0 0 calc(var(--edge-sm) + 2px) var(--night); touch-action: none; }
+.minimap canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+.minimap__view { position: absolute; border: 2px solid var(--sun); pointer-events: none; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6); }
+
+/* ---- Правий стовпчик кнопок (масштаб, центрування) і нижня панель ---- */
+.side { position: absolute; right: calc(var(--sa-right) + 8px); bottom: calc(var(--sa-bottom) + 112px); display: flex; flex-direction: column; gap: 8px; z-index: 5; }
+.side--world { bottom: calc(var(--sa-bottom) + 168px); }
+.dock { position: absolute; left: 0; right: 0; bottom: 0; z-index: 6; display: flex; align-items: flex-end; justify-content: center; gap: 12px;
+  padding: 0 calc(var(--sa-right) + 12px) calc(var(--sa-bottom) + 12px) calc(var(--sa-left) + 12px); pointer-events: none; }
+.dock > * { pointer-events: auto; }
+.attack-btn { min-width: 168px; min-height: 68px; font-size: var(--pix-s); }
+.attack-btn[aria-pressed="true"] { --fill: var(--coral); --hi: var(--coral-hi); --lo: var(--coral-lo); --txt: #fff; animation: pulse 1s steps(2) infinite; }
+@keyframes pulse { 50% { filter: brightness(1.12); } }
+
+/* Підказка про ціни клітинок / нестачу Power: зліва, щоб не перекривати бічні кнопки */
+.price-hint { position: absolute; left: calc(var(--sa-left) + 8px); bottom: calc(var(--sa-bottom) + 104px); z-index: 5; width: max-content; max-width: calc(100% - 84px - var(--sa-left) - var(--sa-right));
+  padding: 8px 12px; color: #fff; background: var(--hud-bg); text-align: left; font: 500 var(--fs-s) / 1.3 var(--font-text); pointer-events: none; animation: fade var(--t-mid); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85); }
+.game.world .price-hint { bottom: calc(var(--sa-bottom) + 172px); }
+.legend { display: flex; gap: 6px 12px; align-items: center; flex-wrap: wrap; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.legend i { width: 10px; height: 10px; background: var(--c); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6); }
+
+/* ---- Клікер режиму «Світ» ---- */
+.tap-zone { position: relative; display: flex; flex-direction: column; align-items: center; }
+.tap-btn { position: relative; width: 112px; height: 112px; margin: var(--edge); padding: 0; border: 0; cursor: pointer; display: grid; place-items: center; color: var(--night); touch-action: manipulation;
+  background: var(--sun); box-shadow: 0 calc(var(--edge) * -1) 0 0 var(--line), calc(var(--edge) * -1) 0 0 0 var(--line), var(--edge) 0 0 0 var(--line), 0 calc(var(--edge) * 2) 0 0 var(--line), inset 0 var(--edge) 0 0 var(--sun-hi), inset 0 calc(var(--edge) * -3) 0 0 var(--sun-lo);
+  transition: transform 60ms steps(2); }
+.tap-btn:active, .tap-btn.hit { transform: translateY(var(--edge)) scale(0.97); }
+.tap-btn.empty { filter: grayscale(0.7) brightness(0.85); }
+.tap-fx { position: absolute; left: 50%; top: 0; pointer-events: none; font: 400 var(--pix-s) / 1 var(--font-pixel); color: #fff; text-shadow: 0 2px 0 #241a4a, 2px 0 0 #241a4a, -2px 0 0 #241a4a, 0 -2px 0 #241a4a; animation: floatup 0.8s var(--ease) forwards; }
+@keyframes floatup { from { opacity: 1; transform: translate(-50%, 0); } to { opacity: 0; transform: translate(-50%, -64px); } }
+.hud-chip.world-stats { flex-direction: column; align-items: stretch; gap: 4px; min-width: 132px; padding: 6px 12px; font-size: var(--fs-s); line-height: 1.1; }
+.energy { display: flex; align-items: center; gap: 6px; color: #fff; font: 700 var(--fs-xs) / 1 var(--font-text); }
+.energy .bar { flex: 1; height: 12px; margin: 4px; }
+
+/* Таблиця територій у «Світі» й індикатор зв'язку */
+.leaders { position: absolute; left: calc(var(--sa-left) + 8px); top: calc(var(--sa-top) + 120px); z-index: 4; min-width: 128px; max-width: 168px; padding: 6px 8px; color: #fff; background: var(--hud-bg); font: 500 var(--fs-xs) / 1.55 var(--font-text); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.5); }
+.leaders b { float: right; margin-left: 8px; font-variant-numeric: tabular-nums; }
+.leaders .me { color: var(--sun); font-weight: 700; }
+.conn { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: #fff; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.6); }
+.conn i { width: 8px; height: 8px; background: var(--grass); }
+.conn.bad i { background: var(--coral); animation: blink 0.8s steps(2) infinite; }
+
+/* ---- Підказка-туторіал і екран завершення ---- */
+.tutorial-wrap { position: absolute; inset: 0; z-index: 7; display: grid; place-items: center; padding: 0 20px; pointer-events: none; }
+.tutorial { pointer-events: auto; width: min(100%, 340px); text-align: center; }
+.end-title { font: 400 var(--pix-l) / 1.05 var(--font-pixel); text-transform: uppercase; text-align: center; margin: var(--sp-2) 0 var(--sp-3); }
+.end-title.win { color: var(--grass-lo); text-shadow: 0 0.1em 0 var(--grass-hi); }
+.end-title.lose { color: var(--coral-lo); text-shadow: 0 0.1em 0 var(--coral-hi); }
+.stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); margin: var(--sp-3) 0; }
+.stat { padding: var(--sp-2) var(--sp-3); background: var(--surface-2); text-align: center; }
+.stat b { display: block; font: 700 var(--fs-l) / 1.2 var(--font-text); font-variant-numeric: tabular-nums; }
+.stat span { font-size: var(--fs-xs); color: var(--ink-soft); }
+.confetti { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 60; }
+.confetti i { position: absolute; top: -12px; width: 8px; height: 8px; background: var(--c); animation: fall var(--d) linear var(--w) infinite; }
+@keyframes fall { to { transform: translateY(110vh) rotate(180deg); } }

@@ -1,0 +1,85 @@
+/* ====== Екрани меню: мова, нік, головне меню, вибір карти ====== */
+.screen { position: absolute; inset: 0; display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden;
+  padding: calc(var(--sa-top) + var(--sp-4)) calc(var(--sa-right) + var(--sp-4)) calc(var(--sa-bottom) + var(--sp-4)) calc(var(--sa-left) + var(--sp-4));
+  background: transparent; animation: fade var(--t-mid) var(--ease); }
+.screen--center { justify-content: center; }
+.screen__title { font: 400 var(--pix-l) / 1.1 var(--font-pixel); text-transform: uppercase; color: var(--ink-title, var(--night)); text-shadow: 0 0.1em 0 rgba(255, 255, 255, 0.6); margin: var(--sp-5) 0 var(--sp-2); }
+:root[data-theme="dark"] .screen__title { --ink-title: var(--sun); text-shadow: 0 0.1em 0 rgba(0, 0, 0, 0.5); }
+.screen__lead { margin: 0 0 var(--sp-4); color: var(--ink-title, var(--night)); opacity: 0.8; font-weight: 500; }
+:root[data-theme="dark"] .screen__lead { --ink-title: #fff1cf; }
+.screen__spacer { flex: 1; min-height: var(--sp-4); }
+.stack { display: flex; flex-direction: column; gap: var(--sp-3); }
+
+/* Фон меню: небо, хмарки з пікселів і піксельна сцена внизу (компонент Backdrop) */
+.backdrop { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; background: linear-gradient(180deg, var(--sky-a) 0%, var(--sky-b) 100%); }
+.cloud { position: absolute; left: 0; width: 64px; height: 20px; background: #fff; opacity: 0.9; box-shadow: 8px -8px 0 #fff, 28px -8px 0 #fff, 36px -16px 0 #fff, 48px -8px 0 #fff; animation: drift 46s linear infinite; }
+.cloud:nth-child(2) { top: 34%; scale: 0.75; animation-duration: 64s; animation-delay: -22s; }
+.cloud:nth-child(3) { top: 58%; scale: 0.5; animation-duration: 80s; animation-delay: -50s; }
+@keyframes drift { from { transform: translateX(-140px); } to { transform: translateX(110vw); } }
+:root[data-theme="dark"] .cloud { opacity: 0.14; }
+.scenery { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); max-width: none; }
+:root[data-theme="dark"] .scenery { filter: brightness(0.5) saturate(0.8) hue-rotate(8deg); }
+.screen { z-index: 1; }
+
+/* ---- Вибір мови / ніка ---- */
+.lang-list { display: flex; flex-direction: column; gap: var(--sp-3); }
+.lang-btn { justify-content: space-between; min-height: 72px; font-size: var(--pix-m); }
+.lang-btn small { font: 500 var(--fs-s) / 1 var(--font-text); text-transform: none; opacity: 0.7; }
+.nick-hint { margin-top: var(--sp-2); font-size: var(--fs-s); color: var(--ink-title, var(--night)); opacity: 0.75; }
+:root[data-theme="dark"] .nick-hint { --ink-title: #fff1cf; }
+.nick-count { margin-top: 14px; text-align: right; font: 500 var(--fs-xs) / 1 var(--font-text); color: var(--ink-title, var(--night)); opacity: 0.6; padding-right: var(--sp-2); }
+:root[data-theme="dark"] .nick-count { --ink-title: #fff1cf; }
+
+/* ---- Головне меню ---- */
+.menu-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 148px); gap: var(--sp-3); align-items: start; }
+.menu-top__left { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+.menu-top__row { display: flex; }
+.chip--user { max-width: 100%; }
+.chip--user .nick { min-width: 0; font-weight: 700; }
+.board-mini { margin: var(--edge); padding: var(--sp-2) var(--sp-3); text-align: left; cursor: pointer; border: 0; width: calc(100% - var(--edge) * 2); }
+.board-mini__head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font: 400 var(--pix-s) / 1 var(--font-pixel); text-transform: uppercase; }
+.board-mini__row { display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); line-height: 1.5; }
+.board-mini__row b { margin-left: auto; font-variant-numeric: tabular-nums; }
+.board-mini__row i { font-style: normal; width: 14px; color: var(--ink-soft); font-weight: 700; }
+.board-mini__row.me { color: var(--grape-lo); font-weight: 700; }
+.board-mini__empty { font-size: var(--fs-xs); color: var(--ink-soft); }
+
+.hero { text-align: center; margin: var(--sp-6) 0 var(--sp-5); }
+.logo { display: inline-block; position: relative; font: 400 var(--pix-xl) / 1.05 var(--font-pixel); text-transform: uppercase; color: var(--sun); letter-spacing: 0;
+  text-shadow: 0 0.1em 0 #e6a800, 0 0.2em 0 #c4551a, 0.1em 0 0 #241a4a, -0.1em 0 0 #241a4a, 0 -0.1em 0 #241a4a, 0.1em 0.1em 0 #241a4a, -0.1em 0.1em 0 #241a4a, 0.1em 0.2em 0 #241a4a, -0.1em 0.2em 0 #241a4a, 0 0.3em 0 #241a4a; }
+.logo small { display: block; margin-top: 0.3em; font-size: var(--pix-l); color: #fff;
+  text-shadow: 0 0.1em 0 #1f82cf, 0 0.2em 0 #1a5fa6, 0.1em 0 0 #241a4a, -0.1em 0 0 #241a4a, 0 -0.1em 0 #241a4a, 0.1em 0.1em 0 #241a4a, -0.1em 0.1em 0 #241a4a, 0.1em 0.2em 0 #241a4a, -0.1em 0.2em 0 #241a4a, 0 0.3em 0 #241a4a; }
+.hero__art { margin: var(--sp-3) auto 0; animation: bob 2.4s steps(4) infinite; }
+
+.modes { display: flex; flex-direction: column; gap: var(--sp-4); }
+.mode { display: flex; align-items: center; gap: var(--sp-4); min-height: 96px; padding: 0 var(--sp-4); text-align: left; }
+.mode__art { flex: none; width: 56px; height: 56px; display: grid; place-items: center; background: rgba(255, 255, 255, 0.28); box-shadow: 0 0 0 var(--edge-sm) rgba(0, 0, 0, 0.18); }
+.mode__text { flex: 1; min-width: 0; }
+.mode__title { display: block; font: 400 var(--pix-m) / 1.1 var(--font-pixel); }
+.mode__sub { display: block; margin-top: 6px; font: 500 var(--fs-s) / 1.25 var(--font-text); text-transform: none; opacity: 0.85; white-space: normal; }
+.mode .chev { opacity: 0.7; }
+.menu-foot { margin-top: auto; padding-top: var(--sp-4); text-align: center; font-size: var(--fs-xs); color: var(--ink-title, var(--night)); opacity: 0.6; }
+:root[data-theme="dark"] .menu-foot { --ink-title: #fff1cf; }
+
+/* ---- Вибір карти й країни ---- */
+.screen--fixed { overflow: hidden; }
+.section { margin: 10px 0 0; font-size: var(--pix-s); color: var(--ink-title, var(--night)); text-shadow: 0 0.1em 0 rgba(255, 255, 255, 0.5); }
+:root[data-theme="dark"] .section { --ink-title: var(--sun); text-shadow: none; }
+.map-scroller { display: flex; gap: var(--sp-2); overflow-x: auto; padding: 8px 8px 12px; margin: 0 -8px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.map-scroller::-webkit-scrollbar { display: none; }
+.map-card { flex: none; width: 104px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: var(--sp-2); border: 0; cursor: pointer; margin: var(--edge); color: var(--ink); background: var(--surface);
+  font: 500 var(--fs-xs) / 1.1 var(--font-text); box-shadow: 0 calc(var(--edge) * -1) 0 0 var(--line), 0 var(--edge) 0 0 var(--line), calc(var(--edge) * -1) 0 0 0 var(--line), var(--edge) 0 0 0 var(--line); touch-action: manipulation; }
+.map-card canvas { width: 100%; height: 64px; object-fit: contain; image-rendering: pixelated; background: #2a7fd6; }
+.map-card[aria-pressed="true"] { background: var(--sun); color: var(--night); box-shadow: 0 calc(var(--edge) * -1) 0 0 var(--line), 0 var(--edge) 0 0 var(--line), calc(var(--edge) * -1) 0 0 0 var(--line), var(--edge) 0 0 0 var(--line), 0 0 0 calc(var(--edge) + 4px) var(--sun); }
+.picker { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.picker .country-list { flex: 1; min-height: 96px; max-height: none; }
+.country-list { max-height: 34vh; overflow: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; margin: var(--edge); }
+.country { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 48px; padding: 0 var(--sp-3); border: 0; text-align: left; cursor: pointer; background: transparent; font: 500 var(--fs-m) / 1.1 var(--font-text); color: inherit; }
+.country + .country { border-top: 2px dashed var(--shade); }
+.country[aria-pressed="true"] { background: var(--sun); color: var(--night); font-weight: 700; }
+.country small { margin-left: auto; opacity: 0.6; font-size: var(--fs-xs); }
+.preview-wrap { position: relative; margin: var(--edge); flex: none; }
+.preview-wrap canvas { width: 100%; height: 24vh; max-height: 210px; display: block; object-fit: contain; image-rendering: pixelated; background: #2a7fd6; box-shadow: 0 0 0 var(--edge) var(--line); }
+.setup-actions { padding-top: var(--sp-3); margin-top: auto; flex: none; }
+.setup-bar { display: flex; align-items: center; gap: var(--sp-3); }
+.setup-bar .grow { flex: 1; min-width: 0; }
