@@ -46,7 +46,7 @@
       ]
     },
     {
-      "source": "/((?!ether/).*)",
+      "source": "/((?!ether/|scene/).*)",
       "headers": [
         {
           "key": "Content-Security-Policy",
@@ -55,7 +55,7 @@
       ]
     },
     {
-      "source": "/ether/(.*)",
+      "source": "/(ether|scene)/(.*)",
       "headers": [
         {
           "key": "Content-Security-Policy",

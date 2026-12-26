@@ -1,0 +1,110 @@
+<!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><title>Жива Сцена</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+body{margin:0;overflow:hidden;background:#1b1430;color:#fff;font:16px system-ui,sans-serif}
+canvas{display:block;touch-action:none}
+.p{position:fixed;left:10px;right:10px;max-width:560px;margin:auto}
+#top{top:calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px) + 8px);display:flex;gap:8px}
+#bot{bottom:calc(env(safe-area-inset-bottom,0px) + 10px);max-height:60vh;overflow:auto}
+.box{background:#2a1f48ee;border:2px solid #f4c95d;border-radius:14px;padding:12px}
+button,textarea{font:inherit;color:#fff;border:0;border-radius:10px;padding:10px 14px}
+button{background:#5b3fa8}button.go{background:#f4c95d;color:#241a3d;font-weight:700}
+textarea{box-sizing:border-box;width:100%;height:76px;background:#160f29;margin-bottom:8px}
+#bot button{width:100%;margin-top:6px}b{color:#f4c95d}[hidden]{display:none!important}
+</style></head><body>
+<div id="top" class="p"><button id="home">← Ігри</button><button id="snd">Звук: увімк.</button><button id="new">Нова сцена</button></div>
+<div id="bot" class="p box">
+ <div id="ask"><textarea id="topic" maxlength="300" placeholder="Опиши сцену: лицар і дракон сперечаються біля замку вночі"></textarea><button class="go" id="start">Створити сцену</button></div>
+ <div id="play" hidden><b id="who"></b><div id="line"></div><button id="next">Далі</button></div>
+ <div id="end" hidden></div>
+ <div id="msg" role="status"></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id),tg=window.Telegram?.WebApp,T=THREE;tg?.ready();tg?.expand();
+const R=new T.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.shadowMap.enabled=true;document.body.prepend(R.domElement);
+const cam=new T.PerspectiveCamera(55,1,.1,200);let S=new T.Scene,actors=[],fx=[],data,topic,i=0,busy=false,run=0,yaw=0,drag=null,sound=true,ac,src,focus=null;
+const resize=()=>{R.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()};addEventListener('resize',resize);resize();
+const M=c=>new T.MeshLambertMaterial({color:c});
+function add(p,g,c,x=0,y=0,z=0){const m=new T.Mesh(g,M(c));m.position.set(x,y,z);m.castShadow=true;p.add(m);return m}
+const box=(w,h,d)=>new T.BoxGeometry(w,h,d),ball=r=>new T.SphereGeometry(r,16,12),cyl=(a,b,h,n=12)=>new T.CylinderGeometry(a,b,h,n),cone=(r,h,n=12)=>new T.ConeGeometry(r,h,n);
+function limb(p,x,y,c,w,h){const g=new T.Group;g.position.set(x,y,0);add(g,box(w,h,w),c,0,-h/2);p.add(g);return g}
+function figure(a){const g=new T.Group,b=new T.Group;g.add(b);const c=a.color,u={b,arms:[],legs:[],wings:[],h:2.2};
+ if(a.kind=='dragon'||a.kind=='animal'){const big=a.kind=='dragon';add(b,box(.8,.7,1.5),c,0,.9);add(b,box(.55,.55,.6),c,0,1.45,.9);add(b,box(.2,.2,.9),c,0,.9,-1.1);
+  for(const x of[-.2,.2])add(b,ball(.07),'#111111',x,1.55,1.22);
+  for(const x of[-.3,.3])for(const z of[-.5,.5]){const l=limb(b,x,.6,c,.22,.6);l.position.z=z;u.legs.push(l)}
+  if(big){for(const s of[-1,1]){const w=new T.Group;w.position.set(s*.4,1.2,0);add(w,box(1.4,.06,.9),'#c4553d',s*.7);b.add(w);u.wings.push(w)}g.scale.setScalar(1.35);u.h=2.6}else{g.scale.setScalar(.75);u.h=1.6}
+ }else{const skin=a.kind=='alien'?'#7ed957':a.kind=='robot'?'#b8c4d0':'#f1c7a0';
+  add(b,a.kind=='woman'||a.kind=='wizard'?cone(.55,1.1):box(.65,.8,.35),c,0,1.15);
+  add(b,a.kind=='robot'?box(.55,.5,.5):ball(a.kind=='alien'?.42:.32),skin,0,1.9);
+  for(const x of[-.12,.12])add(b,ball(.05),'#111111',x,1.95,.3);
+  for(const s of[-1,1]){u.arms.push(limb(b,s*.45,1.5,c,.18,.7));u.legs.push(limb(b,s*.18,.75,'#33304a',.22,.75))}
+  if(a.kind=='woman')add(b,ball(.35),'#6b3f26',0,2,-.12);
+  if(a.kind=='wizard')add(b,cone(.35,.7),c,0,2.45);
+  if(a.kind=='knight'){add(b,cyl(.34,.34,.25),'#c9ced6',0,2.15);add(u.arms[1],box(.08,1,.08),'#e8edf5',0,-.6,.45).rotation.x=1.2}
+  if(a.kind=='child')g.scale.setScalar(.7)}
+ g.position.set(a.x,0,a.z);S.add(g);return Object.assign(g,{u,info:a,to:null,act:'',t:0})}
+function prop(p){const g=new T.Group;g.position.set(p.x,0,p.z);S.add(g);const a=(...v)=>add(g,...v);
+ ({tree(){a(cyl(.15,.2,1),'#7a5230',0,.5);a(cone(.8,1.6,8),'#2f7d46',0,1.7)},
+ house(){a(box(1.6,1.3,1.4),'#d9b38c',0,.65);a(cone(1.3,.9,4),'#a8432f',0,1.75).rotation.y=Math.PI/4},
+ rock(){a(new T.DodecahedronGeometry(.5),'#8b8f99',0,.3)},
+ table(){a(box(1.2,.12,.8),'#9a6b43',0,.75);a(cyl(.1,.1,.75),'#6e4a2d',0,.37)},
+ chest(){a(box(.8,.5,.5),'#8a5a2b',0,.25);a(box(.82,.12,.52),'#f4c95d',0,.45)},
+ fire(){a(cyl(.45,.45,.1),'#4a3426',0,.05);fx.push(a(cone(.3,.8),'#ff8a1f',0,.5));const l=new T.PointLight('#ff8a1f',1,7);l.position.y=1;g.add(l)},
+ car(){a(box(1.8,.5,.9),'#d94a4a',0,.55);a(box(.9,.45,.85),'#bfe3ff',-.1,1);for(const x of[-.6,.6])for(const z of[-.48,.48])a(cyl(.25,.25,.15),'#222222',x,.25,z).rotation.x=Math.PI/2},
+ tower(){a(cyl(.7,.8,3),'#a9a6b5',0,1.5);a(cone(.95,1.1),'#54408a',0,3.5)},
+ rocket(){a(cyl(.45,.45,2),'#eeeeee',0,1.4);a(cone(.45,.8),'#d94a4a',0,2.8);a(cone(.7,.7,4),'#d94a4a',0,.4)},
+ lamp(){a(cyl(.07,.07,2.2),'#333333',0,1.1);a(ball(.22),'#fff2a8',0,2.3).material.emissive.set('#ffd95a')}})[p.type]()}
+function build(d){S=new T.Scene;fx=[];focus=null;
+ const sky={day:'#8fd3ff',sunset:'#f29a76',night:'#141a3d'}[d.place=='space'?'night':d.time];S.background=new T.Color(sky);S.fog=new T.Fog(sky,22,60);
+ S.add(new T.HemisphereLight('#ffffff','#554466',d.time=='night'?.55:.85));const sun=new T.DirectionalLight(d.time=='sunset'?'#ffb38a':'#ffffff',d.time=='night'?.3:.7);sun.position.set(5,10,6);sun.castShadow=true;Object.assign(sun.shadow.camera,{left:-12,right:12,top:12,bottom:-12});S.add(sun);
+ const floor=add(S,new T.CircleGeometry(40,40),{forest:'#4f8a4a',city:'#6d6f7a',castle:'#7f7a70',space:'#5a5270',beach:'#e8d29a',room:'#a5744c',desert:'#d9a85c',snow:'#e9f1fa'}[d.place]);floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;
+ if(d.place=='room'){add(S,box(16,5,.3),'#c9a7c7',0,2.5,-7);for(const x of[-8,8])add(S,box(.3,5,14),'#b893b6',x,2.5)}
+ else for(let n=0;n<26;n++){const q=n/26*6.28,x=Math.cos(q)*13,z=Math.sin(q)*13,h=2+n*7%5;
+  if(d.place=='forest'||d.place=='snow'){add(S,cone(1.3,h+1,8),d.place=='snow'?'#5d8f86':'#285c38',x,(h+1)/2,z)}
+  else if(d.place=='city')add(S,box(2,h*1.8,2),n%2?'#4b5578':'#8a6f8f',x,h*.9,z);
+  else if(d.place=='castle')add(S,box(3,n%3?3:4.5,1),'#948fa0',x,n%3?1.5:2.25,z).lookAt(0,1.5,0);
+  else if(d.place=='space')add(S,ball(.12+n%3*.1),'#ffffff',x,h+2,z).material.emissive.set('#ffffff');
+  else if(n%3==0)add(S,cone(2.5,h,8),d.place=='beach'?'#3f9bc4':'#c48a45',x,h/2,z)}
+ if(d.weather!='clear'){const v=[];for(let n=0;n<900;n++)v.push(Math.random()*20-10,Math.random()*10,Math.random()*20-10);
+  const g=new T.BufferGeometry;g.setAttribute('position',new T.Float32BufferAttribute(v,3));const p=new T.Points(g,new T.PointsMaterial({color:'#dceaff',size:d.weather=='snow'?.09:.05}));p.fall=d.weather=='snow'?1:9;S.add(p);fx.push(p)}
+ d.props.forEach(prop);actors=d.actors.map(figure)}
+let last=0;function loop(ms){requestAnimationFrame(loop);const t=ms/1000,dt=Math.min(.05,t-last);last=t;
+ for(const f of fx){if(f.isPoints){const p=f.geometry.attributes.position;for(let n=0;n<p.count;n++){let y=p.getY(n)-f.fall*dt;p.setY(n,y<0?10:y)}p.needsUpdate=true}else f.scale.y=1+Math.sin(t*12)*.2}
+ for(const g of actors){const u=g.u;g.t+=dt;let walk=false;
+  if(g.to){const d=g.to.clone().sub(g.position),l=d.length(),s=dt*(g.act=='run'?5:2.2);if(l<=s){g.position.copy(g.to);g.to=null}else{g.position.addScaledVector(d,s/l);g.rotation.y=Math.atan2(d.x,d.z);walk=true}}
+  const a=g.t<1.8?g.act:'',w=Math.sin(t*(g.act=='run'?14:9));
+  u.b.position.y=a=='jump'?Math.abs(Math.sin(g.t*5))*.9:Math.sin(t*2+g.id)*.03;u.b.rotation.set(a=='fall'?-Math.min(1.5,g.t*4):0,a=='spin'||a=='dance'?g.t*7:0,a=='dance'?w*.2:0);u.b.position.z=a=='attack'?Math.abs(Math.sin(g.t*7))*.7:0;
+  u.legs.forEach((l,n)=>l.rotation.x=walk?w*.7*(n%2?1:-1):0);
+  u.arms.forEach((m,n)=>{m.rotation.set(walk?w*.6*(n?1:-1):a=='attack'&&n?-1.6-w:a=='say'?w*.25:0,0,a=='wave'&&n?2.6+w*.4:a=='dance'?(n?2:-2)+w*.5:0)});
+  u.wings.forEach((m,n)=>m.rotation.z=(n?1:-1)*Math.sin(t*(walk||a?9:2))*.4)}
+ const f=focus?focus.position:new T.Vector3,d=focus?7.5:13,k=1-Math.pow(.05,dt);
+ cam.position.lerp(new T.Vector3(f.x*.6+Math.sin(yaw)*d,d*.42,f.z*.6+Math.cos(yaw)*d),k);cam.lookAt(f.x*.6,.6,f.z*.6);R.render(S,cam)}
+requestAnimationFrame(loop);
+R.domElement.onpointerdown=e=>drag=e.clientX;addEventListener('pointerup',()=>drag=null);addEventListener('pointermove',e=>{if(drag!=null){yaw-=(e.clientX-drag)*.008;drag=e.clientX}});
+async function speak(text){src?.stop();src=null;if(!sound||!text||!ac)return;const id=++run;
+ try{const r=await fetch('/api/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg?.initData,text}),signal:AbortSignal.timeout(9000)});if(!r.ok)return;
+  const buf=await ac.decodeAudioData(await r.arrayBuffer());if(id!=run||!sound)return;src=ac.createBufferSource();src.buffer=buf;src.connect(ac.destination);src.start()}catch(e){console.warn('tts',e)}}
+const show=id=>{for(const n of['ask','play','end'])$(n).hidden=n!=id};
+function step(){const s=data.steps[i++];if(!s)return finish();const g=actors[s.a];focus=g;g.act=s.do;g.t=0;
+ if(s.do=='walk'||s.do=='run')g.to=new T.Vector3(s.x,0,s.z);
+ else{const o=actors.find(x=>x!==g);if(o)g.rotation.y=Math.atan2(o.position.x-g.position.x,o.position.z-g.position.z)}
+ $('who').textContent=g.info.name;$('line').textContent=s.text||({walk:'іде',run:'біжить',jump:'стрибає',wave:'махає',attack:'атакує',fall:'падає',dance:'танцює',spin:'крутиться'}[s.do]||'');
+ run++;speak(s.text)}
+function finish(){focus=null;show('end');const e=$('end');e.textContent='Що далі?';
+ for(const c of data.choices){const b=document.createElement('button');b.textContent=c;b.onclick=()=>load(c);e.append(b)}
+ const own=document.createElement('textarea');own.placeholder='Або напиши своє продовження';const go=document.createElement('button');go.className='go';go.textContent='Продовжити';go.onclick=()=>own.value.trim()&&load(own.value.trim());e.append(own,go)}
+async function load(choice){if(busy)return;busy=true;$('msg').textContent='ШІ ставить сцену…';
+ try{const r=await fetch('/api/scene',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg?.initData||'',topic,story:choice?data.summary:'',choice}),signal:AbortSignal.timeout(60000)});
+  const j=await r.json().catch(()=>({}));if(!r.ok||!j.steps)throw Error(j.error||'Не вдалося створити сцену. Спробуй ще раз');
+  data=j;i=0;build(j);show('play');$('msg').textContent='';step()}
+ catch(e){$('msg').textContent=e.name=='Error'?e.message:'Немає відповіді. Перевір інтернет і спробуй ще раз'}busy=false}
+const unlock=()=>{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()};
+$('start').onclick=()=>{topic=$('topic').value.trim();if(!topic)return $('msg').textContent='Напиши, яку сцену створити';unlock();load('')};
+$('bot').addEventListener('pointerdown',unlock);
+$('next').onclick=step;
+$('new').onclick=()=>{if(busy)return;run++;src?.stop();src=null;show('ask');$('msg').textContent=''};
+$('snd').onclick=()=>{sound=!sound;if(!sound)src?.stop();$('snd').textContent='Звук: '+(sound?'увімк.':'вимк.')};
+$('home').onclick=()=>location.assign('/'+location.hash);
+build({place:'castle',time:'sunset',weather:'clear',props:[{type:'fire',x:0,z:0}],actors:[{kind:'knight',color:'#4a7bd0',x:-2,z:0},{kind:'dragon',color:'#3f9b63',x:2.5,z:-1}]});
+</script></body></html>

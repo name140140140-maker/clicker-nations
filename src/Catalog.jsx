@@ -15,6 +15,9 @@ export default function Catalog() {
       <button style={{ ...card, background: "#8a2432" }} onClick={() => location.assign("/ether/index.html" + location.hash)}>
         Прямий Ефір<br /><small>Інтерв’ю та дебати на твою тему</small>
       </button>
+      <button style={{ ...card, background: "#5b3fa8" }} onClick={() => location.assign("/scene/index.html" + location.hash)}>
+        Жива Сцена<br /><small>3D-сцена з твого опису</small>
+      </button>
     </main>
   );
 }
