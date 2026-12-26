@@ -12,6 +12,7 @@ button{background:#5b3fa8;cursor:pointer;touch-action:manipulation}button:active
 textarea{box-sizing:border-box;width:100%;height:76px;background:#160f29;margin-bottom:8px}
 #bot button{width:100%;margin-top:6px}b{color:#f4c95d}[hidden]{display:none!important}
 </style></head><body>
+<div id="rec" class="p box" style="top:50%;text-align:center;width:max-content" hidden>● Записую відео, не згортай гру</div>
 <div id="top" class="p"><button id="home">← Ігри</button><button id="snd">Звук: увімк.</button><button id="new">Нова сцена</button></div>
 <div id="bot" class="p box">
  <div id="ask"><textarea id="topic" maxlength="300" placeholder="Опиши сцену: лицар і дракон сперечаються біля замку вночі"></textarea><button class="go" id="start">Створити сцену</button></div>
@@ -80,26 +81,56 @@ let last=0;function loop(ms){requestAnimationFrame(loop);const t=ms/1000,dt=Math
   u.arms.forEach((m,n)=>{m.rotation.set(walk?w*.6*(n?1:-1):a=='attack'&&n?-1.6-w:a=='say'?w*.25:0,0,a=='wave'&&n?2.6+w*.4:a=='dance'?(n?2:-2)+w*.5:0)});
   u.wings.forEach((m,n)=>m.rotation.z=(n?1:-1)*Math.sin(t*(walk||a?9:2))*.4)}
  const f=focus?focus.position:new T.Vector3,d=focus?7.5:13,k=1-Math.pow(.05,dt);
- cam.position.lerp(new T.Vector3(f.x*.6+Math.sin(yaw)*d,d*.42,f.z*.6+Math.cos(yaw)*d),k);cam.lookAt(f.x*.6,.6,f.z*.6);R.render(S,cam)}
+ cam.position.lerp(new T.Vector3(f.x*.6+Math.sin(yaw)*d,d*.42,f.z*.6+Math.cos(yaw)*d),k);cam.lookAt(f.x*.6,.6,f.z*.6);R.render(S,cam);if(rec)frame()}
 requestAnimationFrame(loop);
 R.domElement.onpointerdown=e=>drag=e.clientX;addEventListener('pointerup',()=>drag=null);addEventListener('pointermove',e=>{if(drag!=null){yaw-=(e.clientX-drag)*.008;drag=e.clientX}});
-async function speak(text){src?.stop();src=null;if(!sound||!text||!ac)return;const id=++run;
- try{const r=await fetch('/api/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg?.initData,text}),signal:limit(9000)});if(!r.ok)return;
-  const buf=await ac.decodeAudioData(await r.arrayBuffer());if(id!=run||!sound)return;src=ac.createBufferSource();src.buffer=buf;src.connect(ac.destination);src.start()}catch(e){console.warn('tts',e)}}
+async function speak(text){src?.stop();src=null;if(!(sound||rec)||!text||!ac)return 0;const id=++run;
+ try{const r=await fetch('/api/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg?.initData,text}),signal:limit(9000)});if(!r.ok)return 0;
+  const buf=await ac.decodeAudioData(await r.arrayBuffer());if(id!=run||!(sound||rec))return 0;src=ac.createBufferSource();src.buffer=buf;if(sound)src.connect(ac.destination);if(rec)src.connect(mix);src.start();return buf.duration}catch(e){console.warn('tts',e)}return 0}
 function limit(ms){const c=new AbortController;setTimeout(()=>c.abort(),ms);return c.signal}
 const show=id=>{for(const n of['ask','play','end'])$(n).hidden=n!=id};
 function step(){const s=data.steps[i++];if(!s)return finish();const g=actors[s.a];focus=g;g.act=s.do;g.t=0;
  if(s.do=='walk'||s.do=='run')g.to=new T.Vector3(s.x,0,s.z);
  else{const o=actors.find(x=>x!==g);if(o)g.rotation.y=Math.atan2(o.position.x-g.position.x,o.position.z-g.position.z)}
  $('who').textContent=g.info.name;$('line').textContent=s.text||({walk:'іде',run:'біжить',jump:'стрибає',wave:'махає',attack:'атакує',fall:'падає',dance:'танцює',spin:'крутиться'}[s.do]||'');
- run++;speak(s.text)}
+ run++;return speak(s.text)}
 function finish(){focus=null;show('end');const e=$('end');e.textContent='Що далі?';
  for(const c of data.choices){const b=document.createElement('button');b.textContent=c;b.onclick=()=>load(c);e.append(b)}
- const own=document.createElement('textarea');own.placeholder='Або напиши своє продовження';const go=document.createElement('button');go.className='go';go.textContent='Продовжити';go.onclick=()=>own.value.trim()&&load(own.value.trim());e.append(own,go)}
+ const own=document.createElement('textarea');own.placeholder='Або напиши своє продовження';const go=document.createElement('button');go.className='go';go.textContent='Продовжити';go.onclick=()=>own.value.trim()&&load(own.value.trim());e.append(own,go);
+ if(window.MediaRecorder&&HTMLCanvasElement.prototype.captureStream){const v=document.createElement('button');v.className='go';v.textContent='Зберегти відео';v.onclick=()=>file?upload():record();e.append(v)}}
+let rec=null,mix,file=null;const flat=document.createElement('canvas'),pen=flat.getContext?.('2d');
+function frame(){const c=R.domElement,W=flat.width,H=flat.height;pen.drawImage(c,0,0,W,H);
+ const text=$('line').textContent,f=Math.round(W/24);pen.font=f+'px system-ui,sans-serif';const rows=[''];
+ for(const w of text.split(' ')){const t=(rows.at(-1)+' '+w).trim();if(pen.measureText(t).width>W-f*2&&rows.at(-1))rows.push(w);else rows[rows.length-1]=t}
+ const h=(rows.length+2)*f*1.3,y=H-h-f;pen.fillStyle='rgba(42,31,72,.9)';pen.fillRect(f/2,y,W-f,h);
+ pen.fillStyle='#f4c95d';pen.fillText($('who').textContent,f,y+f*1.4);pen.fillStyle='#fff';rows.forEach((r,n)=>pen.fillText(r,f,y+f*(2.8+n*1.3)));
+ pen.save();pen.font='600 '+Math.round(W/20)+'px system-ui,sans-serif';pen.textAlign='right';pen.fillStyle='rgba(190,190,190,.55)';pen.fillText('@worldclicker',W-f,f*2.5);pen.restore()}
+const wait=ms=>new Promise(r=>setTimeout(r,ms)),lock=v=>{busy=v;$('bot').style.visibility=$('top').style.visibility=v?'hidden':''};
+async function record(){if(busy)return;unlock();lock(true);$('rec').hidden=false;
+ try{const m=Math.min(devicePixelRatio,2,1280/Math.max(innerWidth,innerHeight));
+  flat.width=Math.round(innerWidth*m/2)*2;flat.height=Math.round(innerHeight*m/2)*2;
+  const type=['video/mp4;codecs=avc1,mp4a','video/mp4','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+  const stream=flat.captureStream(30);if(ac){mix=ac.createMediaStreamDestination();mix.stream.getAudioTracks().forEach(t=>stream.addTrack(t))}
+  build(data);i=0;yaw=0;$('who').textContent=data.title;$('line').textContent='';
+  const chunks=[],r=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:1500000});r.ondataavailable=e=>e.data.size&&chunks.push(e.data);
+  const done=new Promise(ok=>r.onstop=ok);rec=r;frame();r.start(1000);await wait(1000);
+  while(i<data.steps.length){const t=Date.now(),sec=await step()||0;await wait(Math.max(2200-(Date.now()-t),sec*1000+400))}
+  await wait(800);r.stop();await done;file=new Blob(chunks,{type:type.split(';')[0]});if(!file.size)throw Error('порожній запис')}
+ catch(e){console.warn(e);file=null;$('msg').textContent='Не вдалося записати відео на цьому пристрої'}
+ rec=null;focus=null;$('rec').hidden=true;lock(false);show('end');if(file)upload()}
+async function api(body){const r=await fetch('/api/video',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg?.initData||'',...body}),signal:limit(20000)});const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||'Помилка збереження');return j}
+async function upload(){if(busy)return;busy=true;$('msg').textContent='Готую файл…';
+ const ext=file.type.includes('mp4')?'mp4':'webm';
+ try{const up=await api({action:'upload',ext});const put=await fetch(up.url,{method:'PUT',headers:{'Content-Type':file.type,'x-upsert':'true'},body:file});if(!put.ok)throw Error('Відео не завантажилось, спробуй ще раз');
+  const {url}=await api({action:'download',ext});
+  const b=document.createElement('button');b.className='go';b.textContent='Завантажити на пристрій';
+  b.onclick=()=>{if(tg?.isVersionAtLeast?.('8.0'))tg.downloadFile({url,file_name:'scene.'+ext});else if(tg?.openLink)tg.openLink(url);else location.assign(url)};
+  $('msg').textContent='Відео готове';$('msg').append(b)}
+ catch(e){$('msg').textContent=e.message+'. Натисни «Зберегти відео» ще раз'}busy=false}
 async function load(choice){if(busy)return;busy=true;$('msg').textContent='ШІ ставить сцену…';
  try{const r=await fetch('/api/scene',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg?.initData||'',topic,story:choice?data.summary:'',choice}),signal:limit(60000)});
   const j=await r.json().catch(()=>({}));if(!r.ok||!j.steps)throw Error(j.error||'Не вдалося створити сцену. Спробуй ще раз');
-  data=j;i=0;build(j);show('play');$('msg').textContent='';step()}
+  data=j;file=null;i=0;build(j);show('play');$('msg').textContent='';step()}
  catch(e){$('msg').textContent=e.name=='Error'?e.message:'Немає відповіді. Перевір інтернет і спробуй ще раз'}busy=false}
 const unlock=()=>{try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){console.warn('audio',e)}};
 $('start').onclick=()=>{topic=$('topic').value.trim();if(!topic)return $('msg').textContent='Напиши, яку сцену створити';unlock();load('')};
