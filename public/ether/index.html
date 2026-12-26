@@ -15,7 +15,7 @@ canvas{display:block;touch-action:none}
 button{font:inherit;color:inherit;background:#14213dee;border:1px solid #e0a84e88;border-radius:6px;padding:8px 12px;cursor:pointer}
 #meter{flex:1;min-width:150px;font-size:13px}#meter div{height:6px;background:#fff2}#meter i{display:block;height:100%;width:0;background:#e0a84e;transition:width .5s}
 #sub{background:#000b;border-left:4px solid #e0a84e;padding:10px 14px;line-height:1.5;min-height:3em}#sub b{display:block;color:#e0a84e}
-#sub:empty{display:none}#panel{position:fixed;inset:12% 12px 12px;overflow:auto;background:#0b1430f5;border:1px solid #e0a84e;border-radius:10px;padding:14px;z-index:20}#panel[hidden]{display:none}#panel>*{display:block;box-sizing:border-box;width:100%;margin:6px 0;font:inherit}#panel input,#panel select{padding:8px}
+#sub:empty{display:none}#panel{position:fixed;left:12px;right:12px;bottom:12px;max-height:75%;overflow:auto;background:#0b1430f5;border:1px solid #e0a84e;border-radius:10px;padding:14px;z-index:20}#panel[hidden]{display:none}#panel>*{display:block;box-sizing:border-box;width:100%;margin:6px 0;font:inherit}#panel input,#panel select{padding:8px}
 #opts{max-height:45vh;overflow:auto}#opts summary{background:#14213dee;border:1px solid #e0a84e;border-radius:6px;padding:10px 12px;margin-top:6px;cursor:pointer;font-weight:700}#opts button{display:block;width:100%;margin-top:6px;text-align:left}
 </style></head><body>
 <div id="top">
@@ -219,7 +219,7 @@ const EFFECT=[
 ()=>{const l=new T.PointLight(0xffa04a,0,9);l.position.set(0,2.5,1.5);prop(l,4,(o,t)=>o.intensity=Math.sin(Math.PI*t/4)*1.5);tune([262,330,392],120)},
 ()=>{prop(obj(new T.PlaneGeometry(1.3,1),0xffffff,3,2.2,-2.5),.7,(o,t)=>o.visible=t<.15||t>.35&&t<.5);blink([2.2,1,1.8,1],120);quake=1;beep(55,1.2)}];
 function play(k,name){if(ANIMS[name])P[k].anim={a:ANIMS[name],t:0}}
-let duelOn=false,raw=true,busy=true,serious=true;
+let duelOn=false,raw=true,busy=true,serious=true,quake=0;
 window.Telegram?.WebApp?.expand();
 const ls=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
 // ім'я|стать|характер|костюм|волосся|шкіра|краватка|окуляри,борода,довге
@@ -258,13 +258,13 @@ function remember(traits){const d=ls('ether_traits',{n:0,used:{}});d.n++;for(con
 function applyTraits(tr){['h','g','m'].forEach((k,i)=>{const q=P[k],c=CHARS.find(x=>x[0]==tr?.[i]?.[0]);if(!c)return;q.trait=c[0]+', '+tr[i][1].toLowerCase();q.t={...q.t,nerve:c[2],rate:c[3],emo:c[4]};});}
 async function happen(e){screen('УВАГА',e[2]);if(e[3]<0)await react('clap','');else EFFECT[e[3]]();play(duelOn?'h':'g',e[4]);if(e[0]=='visitor'){G.p.visible=true;setShot(0);auto=true}$('sub').innerHTML='';await pause(2800)}
 async function show(s,again){duelOn=s.kind=='debate';if(again)cast(s.cast);
- applyTraits(s.traits);if(s.nick)P.g.name=s.nick;$('opts').innerHTML='';screen(duelOn?'ДЕБАТИ':'ІНТЕРВ’Ю',s.topic);meters();
+ applyTraits(s.traits);$('opts').innerHTML='';screen(duelOn?'ДЕБАТИ':'ІНТЕРВ’Ю',s.topic);meters();
  for(const [w,t] of s.lines){if(w=='e'){if(s.ev)await happen(s.ev);continue}
   const who=w=='a'?Math.random()*4|0:w=='v'?'h':w;if(t.endsWith('!')&&(who=='h'||who=='g'))hit(who=='h'?'g':'h',6);await line(who,t,t.endsWith('!'))}
  G.p.visible=false;await react('clap','');screen('ПРЯМИЙ ЕФІР','Чекаємо тему');$('sub').textContent='Ефір завершено';menu()}
 async function ask(topic,kind){const mode=kind=='debate'?'d':'i',forced=EV.find(x=>x[0]==ls('adm_event','')&&x[1]==mode),ev=forced||director(mode);if(forced)put('adm_event','');
  if(isOwner&&ls('adm_topic','')){topic=ls('adm_topic','');put('adm_topic','')}duelOn=kind=='debate';cast();
- const who=k=>({name:P[k].name,sex:P[k].sex,chars:options(CHARS,'c'),styles:options(STYLES,'s')});const people=[who('h'),who('g'),who('m')],nick=cfg.me?cfg.nick:'';if(nick)people[1].name=nick;
+ const who=k=>({name:P[k].name,sex:P[k].sex,chars:options(CHARS,'c'),styles:options(STYLES,'s')});const people=[who('h'),who('g'),who('m')],nick='';
  for(const [key,f] of [['adm_char','chars'],['adm_style','styles']]){const v=isOwner&&ls(key,'');if(v){people[1][f]=[v];put(key,'')}}
  const r=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:window.Telegram?.WebApp?.initData||'',topic,kind,event:ev?ev[2]:'',cast:people})});
  const d=await r.json().catch(()=>({}));if(!r.ok||!d.lines)throw Error(d.error||'ШІ не відповів');
@@ -291,7 +291,6 @@ function panel(first){box2.hidden=false;box2.innerHTML='';
  const add=(tag,text,to=box2)=>{const x=document.createElement(tag);if(text)x.textContent=text;to.append(x);return x};
  const select=(label,list,key)=>{add('p',label);const s=add('select');for(const [v,t] of [['','випадково'],...list]){const o=add('option',t,s);o.value=v}s.value=ls(key,'');s.onchange=()=>put(key,s.value)};
  add('h3',first?'Як тебе звати?':'Налаштування');const n=add('input');n.value=cfg.nick;n.placeholder='Нікнейм';n.maxLength=20;n.oninput=()=>{cfg.nick=n.value.trim();saveCfg()};
- const me=add('button',cfg.me?'Я гість в ефірі: так':'Я гість в ефірі: ні');me.onclick=()=>{cfg.me=!cfg.me;saveCfg();panel(first)};
  if(!first&&isOwner&&ls('ether_admin',false)){add('h3','Адмін-панель');
   add('p','Наступна тема');const t=add('input');t.value=ls('adm_topic','');t.maxLength=120;t.oninput=()=>put('adm_topic',t.value);
   select('Наступна подія',EV.map(e=>[e[0],(e[1]=='d'?'Дебати: ':'Інтерв’ю: ')+e[2]]),'adm_event');
