@@ -2,13 +2,13 @@
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
 body{margin:0;overflow:hidden;background:#1b1430;color:#fff;font:16px system-ui,sans-serif}
-canvas{display:block;touch-action:none}
-.p{position:fixed;left:10px;right:10px;max-width:560px;margin:auto}
+canvas{position:fixed;left:0;top:0;z-index:0;display:block;touch-action:none}
+.p{z-index:10;pointer-events:auto;position:fixed;left:10px;right:10px;max-width:560px;margin:auto}
 #top{top:calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px) + 8px);display:flex;gap:8px}
 #bot{bottom:calc(env(safe-area-inset-bottom,0px) + 10px);max-height:60vh;overflow:auto}
 .box{background:#2a1f48ee;border:2px solid #f4c95d;border-radius:14px;padding:12px}
 button,textarea{font:inherit;color:#fff;border:0;border-radius:10px;padding:10px 14px}
-button{background:#5b3fa8}button.go{background:#f4c95d;color:#241a3d;font-weight:700}
+button{background:#5b3fa8;cursor:pointer;touch-action:manipulation}button:active{filter:brightness(1.4)}button.go{background:#f4c95d;color:#241a3d;font-weight:700}
 textarea{box-sizing:border-box;width:100%;height:76px;background:#160f29;margin-bottom:8px}
 #bot button{width:100%;margin-top:6px}b{color:#f4c95d}[hidden]{display:none!important}
 </style></head><body>
@@ -19,6 +19,7 @@ textarea{box-sizing:border-box;width:100%;height:76px;background:#160f29;margin-
  <div id="end" hidden></div>
  <div id="msg" role="status"></div>
 </div>
+<script>onerror=(m,f,l)=>{document.getElementById('msg').textContent='Помилка: '+m+' ('+l+')'};onunhandledrejection=e=>onerror(e.reason,'',0)</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const $=id=>document.getElementById(id),tg=window.Telegram?.WebApp,T=THREE;tg?.ready();tg?.expand();
@@ -83,8 +84,9 @@ let last=0;function loop(ms){requestAnimationFrame(loop);const t=ms/1000,dt=Math
 requestAnimationFrame(loop);
 R.domElement.onpointerdown=e=>drag=e.clientX;addEventListener('pointerup',()=>drag=null);addEventListener('pointermove',e=>{if(drag!=null){yaw-=(e.clientX-drag)*.008;drag=e.clientX}});
 async function speak(text){src?.stop();src=null;if(!sound||!text||!ac)return;const id=++run;
- try{const r=await fetch('/api/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg?.initData,text}),signal:AbortSignal.timeout(9000)});if(!r.ok)return;
+ try{const r=await fetch('/api/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg?.initData,text}),signal:limit(9000)});if(!r.ok)return;
   const buf=await ac.decodeAudioData(await r.arrayBuffer());if(id!=run||!sound)return;src=ac.createBufferSource();src.buffer=buf;src.connect(ac.destination);src.start()}catch(e){console.warn('tts',e)}}
+function limit(ms){const c=new AbortController;setTimeout(()=>c.abort(),ms);return c.signal}
 const show=id=>{for(const n of['ask','play','end'])$(n).hidden=n!=id};
 function step(){const s=data.steps[i++];if(!s)return finish();const g=actors[s.a];focus=g;g.act=s.do;g.t=0;
  if(s.do=='walk'||s.do=='run')g.to=new T.Vector3(s.x,0,s.z);
@@ -95,16 +97,16 @@ function finish(){focus=null;show('end');const e=$('end');e.textContent='Що д
  for(const c of data.choices){const b=document.createElement('button');b.textContent=c;b.onclick=()=>load(c);e.append(b)}
  const own=document.createElement('textarea');own.placeholder='Або напиши своє продовження';const go=document.createElement('button');go.className='go';go.textContent='Продовжити';go.onclick=()=>own.value.trim()&&load(own.value.trim());e.append(own,go)}
 async function load(choice){if(busy)return;busy=true;$('msg').textContent='ШІ ставить сцену…';
- try{const r=await fetch('/api/scene',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg?.initData||'',topic,story:choice?data.summary:'',choice}),signal:AbortSignal.timeout(60000)});
+ try{const r=await fetch('/api/scene',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg?.initData||'',topic,story:choice?data.summary:'',choice}),signal:limit(60000)});
   const j=await r.json().catch(()=>({}));if(!r.ok||!j.steps)throw Error(j.error||'Не вдалося створити сцену. Спробуй ще раз');
   data=j;i=0;build(j);show('play');$('msg').textContent='';step()}
  catch(e){$('msg').textContent=e.name=='Error'?e.message:'Немає відповіді. Перевір інтернет і спробуй ще раз'}busy=false}
-const unlock=()=>{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()};
+const unlock=()=>{try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){console.warn('audio',e)}};
 $('start').onclick=()=>{topic=$('topic').value.trim();if(!topic)return $('msg').textContent='Напиши, яку сцену створити';unlock();load('')};
 $('bot').addEventListener('pointerdown',unlock);
 $('next').onclick=step;
 $('new').onclick=()=>{if(busy)return;run++;src?.stop();src=null;show('ask');$('msg').textContent=''};
 $('snd').onclick=()=>{sound=!sound;if(!sound)src?.stop();$('snd').textContent='Звук: '+(sound?'увімк.':'вимк.')};
 $('home').onclick=()=>location.assign('/'+location.hash);
-build({place:'castle',time:'sunset',weather:'clear',props:[{type:'fire',x:0,z:0}],actors:[{kind:'knight',color:'#4a7bd0',x:-2,z:0},{kind:'dragon',color:'#3f9b63',x:2.5,z:-1}]});
+build({place:'room',time:'day',weather:'clear',props:[],actors:[]});
 </script></body></html>
