@@ -1,3 +1,4 @@
+import { gate } from "./_hub.js";
 // «Прямий Ефір»: POST /api/generate { initData, topic, kind, cast, event }
 import { verifyTelegramInitData } from "./_telegramAuth.js";
 import { rateLimit, fail } from "./_security.js";
@@ -11,6 +12,8 @@ export default async function handler(req, res) {
   const { initData, topic, kind, cast, event } = req.body || {};
   const user = verifyTelegramInitData(initData, process.env.BOT_TOKEN);
   if (!user) return fail(res, 401, "Відкрий гру через Telegram");
+  const denied = await gate(user, "ether");
+  if (denied) return res.status(403).json({ error: denied });
   if (!rateLimit(`gen:${user.id}`, 5, 60_000)) return fail(res, 429, "Зачекай хвилину");
   if (!process.env.GEMINI_API_KEY) return fail(res, 503, "ШІ ще не налаштований");
 

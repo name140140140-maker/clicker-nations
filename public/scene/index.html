@@ -10,17 +10,17 @@ canvas{position:fixed;left:0;top:0;z-index:0;display:block;touch-action:none}
 button,textarea{font:inherit;color:#fff;border:0;border-radius:10px;padding:10px 14px}
 button{background:#5b3fa8;cursor:pointer;touch-action:manipulation}button:active{filter:brightness(1.4)}button.go{background:#f4c95d;color:#241a3d;font-weight:700}
 textarea{box-sizing:border-box;width:100%;height:76px;background:#160f29;margin-bottom:8px}
-#bot button{width:100%;margin-top:6px}b{color:#f4c95d}[hidden]{display:none!important}
+button{font-size:14px;padding:7px 12px}#top button{background:#2a1f48cc}#new{margin-left:auto}#queue{font-size:13px;margin:6px 0;opacity:.85}#start{width:100%}#end{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center}#msg button{display:block;margin:6px auto 0}b{color:#f4c95d}[hidden]{display:none!important}
 </style></head><body>
 <div id="rec" class="p box" style="top:50%;text-align:center;width:max-content" hidden>● Записую відео, не згортай гру</div>
-<div id="top" class="p"><button id="home">← Ігри</button><button id="snd">Звук: увімк.</button><button id="new">Нова сцена</button></div>
+<div id="top" class="p"><button id="home">← Ігри</button><button id="snd" aria-label="Звук">🔊</button><button id="new" aria-label="Зупинити" hidden>✕</button></div>
 <div id="bot" class="p box">
- <div id="ask"><textarea id="topic" maxlength="300" placeholder="Опиши сцену: лицар і дракон сперечаються біля замку вночі"></textarea><button class="go" id="start">Створити сцену</button></div>
- <div id="play" hidden><b id="who"></b><div id="line"></div><button id="next">Далі</button></div>
- <div id="end" hidden></div>
- <div id="msg" role="status"></div>
+ <div id="ask"><textarea id="topic" maxlength="300" placeholder="Опиши сцену: лицар і дракон сперечаються біля замку вночі"></textarea><button class="go" id="start">Стати в чергу</button><div id="queue"></div><button id="vid" hidden>⬇ Відео минулої сцени</button></div>
+ <div id="play" hidden><b id="who"></b><div id="line"></div></div>
+  <div id="msg" role="status"></div>
 </div>
 <script>onerror=(m,f,l)=>{document.getElementById('msg').textContent='Помилка: '+m+' ('+l+')'};onunhandledrejection=e=>onerror(e.reason,'',0)</script>
+<script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.1/build/mp4-muxer.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const $=id=>document.getElementById(id),tg=window.Telegram?.WebApp,T=THREE;tg?.ready();tg?.expand();
@@ -80,25 +80,28 @@ let last=0;function loop(ms){requestAnimationFrame(loop);const t=ms/1000,dt=Math
   u.legs.forEach((l,n)=>l.rotation.x=walk?w*.7*(n%2?1:-1):0);
   u.arms.forEach((m,n)=>{m.rotation.set(walk?w*.6*(n?1:-1):a=='attack'&&n?-1.6-w:a=='say'?w*.25:0,0,a=='wave'&&n?2.6+w*.4:a=='dance'?(n?2:-2)+w*.5:0)});
   u.wings.forEach((m,n)=>m.rotation.z=(n?1:-1)*Math.sin(t*(walk||a?9:2))*.4)}
- const f=focus?focus.position:new T.Vector3,d=focus?7.5:13,k=1-Math.pow(.05,dt);
- cam.position.lerp(new T.Vector3(f.x*.6+Math.sin(yaw)*d,d*.42,f.z*.6+Math.cos(yaw)*d),k);cam.lookAt(f.x*.6,.6,f.z*.6);R.render(S,cam);if(rec)frame()}
+ const f=focus?focus.position:new T.Vector3,c=focus?shot:'wide',turn=focus?focus.rotation.y:0;
+ const [d,h,ang]={wide:[13,5.5,0],close:[4.5,2.2,turn+.35],low:[6,.7,turn-.5],top:[5,11,0],side:[7.5,2.5,turn+1.57],orbit:[8,3.5,t*.45]}[c];
+ const fx0=c=='wide'?0:f.x,fz=c=='wide'?0:f.z,k=1-Math.pow(.03,dt);
+ cam.position.lerp(new T.Vector3(fx0+Math.sin(ang)*d,h,fz+Math.cos(ang)*d),k);cam.lookAt(fx0,c=='close'?1.6:1,fz);R.render(S,cam);if(rec)rec.tick()}
 requestAnimationFrame(loop);
-R.domElement.onpointerdown=e=>drag=e.clientX;addEventListener('pointerup',()=>drag=null);addEventListener('pointermove',e=>{if(drag!=null){yaw-=(e.clientX-drag)*.008;drag=e.clientX}});
+let shot='wide',token=0;
 async function speak(text){src?.stop();src=null;if(!(sound||rec)||!text||!ac)return 0;const id=++run;
  try{const r=await fetch('/api/tts',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg?.initData,text}),signal:limit(9000)});if(!r.ok)return 0;
-  const buf=await ac.decodeAudioData(await r.arrayBuffer());if(id!=run||!(sound||rec))return 0;src=ac.createBufferSource();src.buffer=buf;if(sound)src.connect(ac.destination);if(rec)src.connect(mix);src.start();return buf.duration}catch(e){console.warn('tts',e)}return 0}
+  const buf=await ac.decodeAudioData(await r.arrayBuffer());if(id!=run||!(sound||rec))return 0;src=ac.createBufferSource();src.buffer=buf;if(sound)src.connect(ac.destination);src.start();if(rec)rec.add(src,buf);return buf.duration}catch(e){console.warn('tts',e)}return 0}
 function limit(ms){const c=new AbortController;setTimeout(()=>c.abort(),ms);return c.signal}
-const show=id=>{for(const n of['ask','play','end'])$(n).hidden=n!=id};
-function step(){const s=data.steps[i++];if(!s)return finish();const g=actors[s.a];focus=g;g.act=s.do;g.t=0;
+const show=id=>{$('ask').hidden=id!='ask';$('play').hidden=id!='play';$('bot').hidden=false;$('new').hidden=id!='play';$('new').textContent='＋'};
+async function step(){const s=data.steps[i++],g=actors[s.a];focus=g;shot=s.cam||'wide';g.act=s.do;g.t=0;
  if(s.do=='walk'||s.do=='run')g.to=new T.Vector3(s.x,0,s.z);
  else{const o=actors.find(x=>x!==g);if(o)g.rotation.y=Math.atan2(o.position.x-g.position.x,o.position.z-g.position.z)}
  $('who').textContent=g.info.name;$('line').textContent=s.text||({walk:'іде',run:'біжить',jump:'стрибає',wave:'махає',attack:'атакує',fall:'падає',dance:'танцює',spin:'крутиться'}[s.do]||'');
  run++;return speak(s.text)}
-function finish(){focus=null;show('end');const e=$('end');e.textContent='Що далі?';
- for(const c of data.choices){const b=document.createElement('button');b.textContent=c;b.onclick=()=>load(c);e.append(b)}
- const own=document.createElement('textarea');own.placeholder='Або напиши своє продовження';const go=document.createElement('button');go.className='go';go.textContent='Продовжити';go.onclick=()=>own.value.trim()&&load(own.value.trim());e.append(own,go);
- if(window.MediaRecorder&&HTMLCanvasElement.prototype.captureStream){const v=document.createElement('button');v.className='go';v.textContent='Зберегти відео';v.onclick=()=>file?upload():record();e.append(v)}}
-let rec=null,mix,file=null;const flat=document.createElement('canvas'),pen=flat.getContext?.('2d');
+// уся сцена йде сама; повертає false, якщо її перервали
+async function playAll(){const my=++token;build(data);i=0;show('play');$('who').textContent=data.title;$('line').textContent='';await wait(1200);
+ while(my==token&&i<data.steps.length){const t=Date.now(),sec=await step()||0;await wait(Math.max(2400-(Date.now()-t),sec*1000+400))}
+ await wait(800);return my==token}
+function finish(){focus=null;show('ask');$('vid').hidden=!(data&&(window.MediaRecorder||window.VideoEncoder))}
+let rec=null,file=null;const flat=document.createElement('canvas'),pen=flat.getContext?.('2d');
 function frame(){const c=R.domElement,W=flat.width,H=flat.height;pen.drawImage(c,0,0,W,H);
  const text=$('line').textContent,f=Math.round(W/24);pen.font=f+'px system-ui,sans-serif';const rows=[''];
  for(const w of text.split(' ')){const t=(rows.at(-1)+' '+w).trim();if(pen.measureText(t).width>W-f*2&&rows.at(-1))rows.push(w);else rows[rows.length-1]=t}
@@ -106,18 +109,33 @@ function frame(){const c=R.domElement,W=flat.width,H=flat.height;pen.drawImage(c
  pen.fillStyle='#f4c95d';pen.fillText($('who').textContent,f,y+f*1.4);pen.fillStyle='#fff';rows.forEach((r,n)=>pen.fillText(r,f,y+f*(2.8+n*1.3)));
  pen.save();pen.font='600 '+Math.round(W/20)+'px system-ui,sans-serif';pen.textAlign='right';pen.fillStyle='rgba(190,190,190,.55)';pen.fillText('@worldclicker',W-f,f*2.5);pen.restore()}
 const wait=ms=>new Promise(r=>setTimeout(r,ms)),lock=v=>{busy=v;$('bot').style.visibility=$('top').style.visibility=v?'hidden':''};
+// MP4 через WebCodecs: один цілісний файл із повним індексом
+async function mp4Recorder(W,H){if(!window.Mp4Muxer||!window.VideoEncoder||!window.AudioEncoder||!ac)return null;
+ const v={codec:'avc1.4d0028',width:W,height:H,bitrate:1500000,framerate:30},a={codec:'mp4a.40.2',sampleRate:48000,numberOfChannels:1,bitrate:96000};
+ if(!(await VideoEncoder.isConfigSupported(v)).supported||!(await AudioEncoder.isConfigSupported(a)).supported)return null;
+ const mux=new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget(),video:{codec:'avc',width:W,height:H},audio:{codec:'aac',sampleRate:48000,numberOfChannels:1},fastStart:'in-memory',firstTimestampBehavior:'offset'});
+ let fail=null;const ve=new VideoEncoder({output:(c,m)=>mux.addVideoChunk(c,m),error:e=>fail=e}),ae=new AudioEncoder({output:(c,m)=>mux.addAudioChunk(c,m),error:e=>fail=e});ve.configure(v);ae.configure(a);
+ const t0=performance.now(),voices=[];let prev=-1e9,n=0;
+ return{add:(src,buf)=>voices.push({buf,at:(performance.now()-t0)/1000,src}),
+  tick(){const ms=performance.now()-t0;if(ms-prev<32||fail)return;prev=ms;frame();const f=new VideoFrame(flat,{timestamp:Math.round(ms*1000),duration:33333});ve.encode(f,{keyFrame:n++%60==0});f.close()},
+  async stop(){const sec=(performance.now()-t0)/1000,off=new OfflineAudioContext(1,Math.ceil(sec*48000),48000);
+   voices.forEach((x,k)=>{const s=off.createBufferSource();s.buffer=x.buf;s.connect(off.destination);s.start(x.at);const nx=voices[k+1];if(nx)s.stop(nx.at)});
+   const pcm=(await off.startRendering()).getChannelData(0);
+   for(let p=0;p<pcm.length;p+=4800){const part=pcm.slice(p,p+4800),d=new AudioData({format:'f32-planar',sampleRate:48000,numberOfFrames:part.length,numberOfChannels:1,timestamp:Math.round(p/48000*1e6),data:part});ae.encode(d);d.close()}
+   await ve.flush();await ae.flush();if(fail)throw fail;mux.finalize();return new Blob([mux.target.buffer],{type:'video/mp4'})}}}
+// запасний варіант для старих телефонів: без нарізання на шматки
+function mediaRecorder(){const type=['video/mp4;codecs=avc1,mp4a','video/mp4','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+ const stream=flat.captureStream(30);let mix,hum;if(ac){mix=ac.createMediaStreamDestination();hum=ac.createOscillator();const g=ac.createGain();g.gain.value=0;hum.connect(g).connect(mix);hum.start();mix.stream.getAudioTracks().forEach(t=>stream.addTrack(t))}
+ const chunks=[],r=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:1500000});r.ondataavailable=e=>e.data.size&&chunks.push(e.data);
+ const done=new Promise(ok=>r.onstop=ok);frame();r.start();
+ return{add:src=>mix&&src.connect(mix),tick:frame,async stop(){r.stop();await done;hum?.stop();return new Blob(chunks,{type:type.split(';')[0]})}}}
 async function record(){if(busy)return;unlock();lock(true);$('rec').hidden=false;
- try{const m=Math.min(devicePixelRatio,2,1280/Math.max(innerWidth,innerHeight));
-  flat.width=Math.round(innerWidth*m/2)*2;flat.height=Math.round(innerHeight*m/2)*2;
-  const type=['video/mp4;codecs=avc1,mp4a','video/mp4','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
-  const stream=flat.captureStream(30);if(ac){mix=ac.createMediaStreamDestination();mix.stream.getAudioTracks().forEach(t=>stream.addTrack(t))}
-  build(data);i=0;yaw=0;$('who').textContent=data.title;$('line').textContent='';
-  const chunks=[],r=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:1500000});r.ondataavailable=e=>e.data.size&&chunks.push(e.data);
-  const done=new Promise(ok=>r.onstop=ok);rec=r;frame();r.start(1000);await wait(1000);
-  while(i<data.steps.length){const t=Date.now(),sec=await step()||0;await wait(Math.max(2200-(Date.now()-t),sec*1000+400))}
-  await wait(800);r.stop();await done;file=new Blob(chunks,{type:type.split(';')[0]});if(!file.size)throw Error('порожній запис')}
+ try{const m=Math.min(devicePixelRatio,2,1280/Math.max(innerWidth,innerHeight));flat.width=Math.round(innerWidth*m/2)*2;flat.height=Math.round(innerHeight*m/2)*2;
+  build(data);$('who').textContent=data.title;$('line').textContent='';
+  rec=await mp4Recorder(flat.width,flat.height).catch(()=>null)||mediaRecorder();
+  await playAll();file=await rec.stop();if(!file.size)throw Error('порожній запис')}
  catch(e){console.warn(e);file=null;$('msg').textContent='Не вдалося записати відео на цьому пристрої'}
- rec=null;focus=null;$('rec').hidden=true;lock(false);show('end');if(file)upload()}
+ rec=null;focus=null;$('rec').hidden=true;lock(false);cur=null;finish();if(file)upload()}
 async function api(body){const r=await fetch('/api/video',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg?.initData||'',...body}),signal:limit(20000)});const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||'Помилка збереження');return j}
 async function upload(){if(busy)return;busy=true;$('msg').textContent='Готую файл…';
  const ext=file.type.includes('mp4')?'mp4':'webm';
@@ -126,18 +144,32 @@ async function upload(){if(busy)return;busy=true;$('msg').textContent='Готу�
   const b=document.createElement('button');b.className='go';b.textContent='Завантажити на пристрій';
   b.onclick=()=>{if(tg?.isVersionAtLeast?.('8.0'))tg.downloadFile({url,file_name:'scene.'+ext});else if(tg?.openLink)tg.openLink(url);else location.assign(url)};
   $('msg').textContent='Відео готове';$('msg').append(b)}
- catch(e){$('msg').textContent=e.message+'. Натисни «Зберегти відео» ще раз'}busy=false}
-async function load(choice){if(busy)return;busy=true;$('msg').textContent='ШІ ставить сцену…';
- try{const r=await fetch('/api/scene',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg?.initData||'',topic,story:choice?data.summary:'',choice}),signal:limit(60000)});
-  const j=await r.json().catch(()=>({}));if(!r.ok||!j.steps)throw Error(j.error||'Не вдалося створити сцену. Спробуй ще раз');
-  data=j;file=null;i=0;build(j);show('play');$('msg').textContent='';step()}
- catch(e){$('msg').textContent=e.name=='Error'?e.message:'Немає відповіді. Перевір інтернет і спробуй ще раз'}busy=false}
+ catch(e){$('msg').textContent=e.message+'. Натисни «⬇ Відео» ще раз'}busy=false}
+// спільний ефір: усі бачать ту саму сцену в той самий час
+let cur=null,skew=0,shown=-1,polling=false,joining=false;
+async function call(body,ms){const r=await fetch('/api/scene',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:tg?.initData||'',...body}),signal:limit(ms)});const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||'Помилка зв’язку');return j}
+async function poll(){if(busy||polling)return;polling=true;
+ try{const r=await call({op:'state',have:cur?.id},12000);skew=r.now-Date.now();
+  $('queue').textContent=r.queue.length?'У черзі: '+r.queue.map((q,n)=>(n+1)+'. '+q.name+': '+q.topic.slice(0,40)).join(' · '):'Черга порожня';
+  const c=r.current;if(c&&c.scene&&!busy){cur=c;data=c.scene;file=null;shown=-1;build(data);show('play');$('who').textContent=data.title;$('line').textContent='Ефір від '+c.author}
+  else if(!c&&cur){cur=null;finish()}}
+ catch(e){$('msg').textContent=e.message}polling=false}
+function live(){if(!cur||busy)return;let left=(Date.now()+skew-cur.start)/1000,k=0;if(left<0)return;
+ while(k<data.steps.length&&left>=data.steps[k].dur){left-=data.steps[k].dur;k++}
+ if(k>=data.steps.length||k==shown)return;
+ for(let n=shown+1;n<k;n++){const s=data.steps[n];if(s.do=='walk'||s.do=='run')actors[s.a].position.set(s.x,0,s.z)}
+ shown=i=k;step()}
+async function join(){const t=$('topic').value.trim();if(joining)return;if(!t)return $('msg').textContent='Напиши, яку сцену створити';joining=true;$('msg').textContent='ШІ пише твою сцену…';
+ try{await call({op:'join',topic:t},65000);$('topic').value='';$('msg').textContent='Твоя сцена в черзі';if(cur)show('play')}catch(e){$('msg').textContent=e.message}joining=false;poll()}
+setInterval(poll,4000);setInterval(live,200);
 const unlock=()=>{try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){console.warn('audio',e)}};
-$('start').onclick=()=>{topic=$('topic').value.trim();if(!topic)return $('msg').textContent='Напиши, яку сцену створити';unlock();load('')};
+$('start').onclick=()=>{unlock();join()};
+$('vid').onclick=()=>file?upload():record();
 $('bot').addEventListener('pointerdown',unlock);
-$('next').onclick=step;
-$('new').onclick=()=>{if(busy)return;run++;src?.stop();src=null;show('ask');$('msg').textContent=''};
-$('snd').onclick=()=>{sound=!sound;if(!sound)src?.stop();$('snd').textContent='Звук: '+(sound?'увімк.':'вимк.')};
+$('new').onclick=()=>{const open=$('ask').hidden;$('ask').hidden=!open;$('play').hidden=open;$('new').textContent=open?'✕':'＋'};
+$('snd').onclick=()=>{sound=!sound;if(!sound)src?.stop();$('snd').textContent=sound?'🔊':'🔇'};
 $('home').onclick=()=>location.assign('/'+location.hash);
 build({place:'room',time:'day',weather:'clear',props:[],actors:[]});
+addEventListener('pointerdown',unlock,{once:true});
+poll();
 </script></body></html>

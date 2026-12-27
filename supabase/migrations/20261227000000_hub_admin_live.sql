@@ -1,0 +1,12 @@
+create table if not exists public.app_users (tg_id bigint primary key, name text, username text, banned boolean not null default false, created_at timestamptz not null default now(), last_seen timestamptz not null default now());
+create table if not exists public.app_config (id int primary key, data jsonb not null default '{}');
+create table if not exists public.app_logs (id bigint generated always as identity primary key, at timestamptz not null default now(), tg_id bigint, type text not null, detail text);
+create table if not exists public.scene_queue (id bigint generated always as identity primary key, tg_id bigint not null, name text, topic text not null, status text not null default 'generating', scene jsonb, created_at timestamptz not null default now(), start_at timestamptz, ends_at timestamptz);
+create unique index if not exists scene_one_playing on public.scene_queue ((status)) where status = 'playing';
+alter table public.app_users enable row level security;
+alter table public.app_config enable row level security;
+alter table public.app_logs enable row level security;
+alter table public.scene_queue enable row level security;
+revoke all on public.app_users, public.app_config, public.app_logs, public.scene_queue from anon, authenticated;
+insert into public.app_config (id) values (1) on conflict do nothing;
+insert into public.app_users (tg_id, name) select tg_id, nick from public.pl_players on conflict do nothing;

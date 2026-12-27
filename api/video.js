@@ -1,3 +1,4 @@
+import { gate } from "./_hub.js";
 // Відео сцени: POST /api/video { initData, action: "upload" | "download", ext }
 // Файл іде напряму в Supabase Storage (ліміт тіла Vercel 4.5 МБ); один файл на гравця.
 import { verifyTelegramInitData } from "./_telegramAuth.js";
@@ -10,6 +11,8 @@ export default async function handler(req, res) {
   const { initData, action, ext } = req.body || {};
   const user = verifyTelegramInitData(initData, process.env.BOT_TOKEN);
   if (!user) return fail(res, 401, "Відкрий гру через Telegram");
+  const denied = await gate(user, "video");
+  if (denied) return res.status(403).json({ error: denied });
   if (!rateLimit(`video:${user.id}`, 10, 60_000)) return fail(res, 429, "Зачекай хвилину");
   if (!process.env.SUPABASE_SERVICE_KEY) return fail(res, 503, "Сховище не налаштоване");
 
